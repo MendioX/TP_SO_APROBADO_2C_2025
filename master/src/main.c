@@ -1,6 +1,34 @@
-#include <utils/hello.h>
+#include "master.h"
+
+t_log* master_log = NULL;
+char* modulo_config = NULL;
+int fd_sv_master;
+
+sem_t sem_master_ready;
 
 int main(int argc, char* argv[]) {
-    saludar("master");
+
+    sem_init(&sem_master_ready, 0, 0);
+    
+    inicializar_log( &master_log , "master.log", "MASTER ");
+
+    identificar_modulo(argc, argv, &modulo_config,1);
+
+    iniciar_config();
+
+    fd_sv_master = iniciar_servidor(PUERTO_ESCUCHA,master_log,"Server levantado OK");
+
+    pthread_t t_master_conexiones, t_master_plani;
+
+    pthread_create(&t_master_conexiones, NULL, hilo_conexiones, NULL);
+
+    sem_wait(&sem_master_ready); // libera cuando tengamos al menos un worker conectado
+
+    pthread_create(&t_master_plani, NULL, hilo_planificacion, NULL);
+
+
+    pthread_detach(t_master_conexiones);
+    pthread_detach(t_master_plani);
+
     return 0;
 }

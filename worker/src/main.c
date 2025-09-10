@@ -1,6 +1,56 @@
-#include <utils/hello.h>
+#include "worker.h"
+
+
+
+
+char * modulo_config = NULL;
+
+int id_worker = NULL;
+
+
+int fd_master = NULL;
+int fd_storage = NULL;
+
+t_log* worker_log = NULL;
 
 int main(int argc, char* argv[]) {
-    saludar("worker");
+
+
+            
+            identificar_modulo(argc, argv, &modulo_config,1);
+
+            char * aux_id_worker;
+            identificar_modulo(argc, argv, &aux_id_worker,2);
+
+            id_worker = atoi(aux_id_worker);
+
+
+
+            char nombre_log[64];
+            char nombre_modulo[64];
+
+            sprintf(nombre_log, "worker_%s.log", aux_id_worker);
+            sprintf(nombre_modulo, "WORKER_%s ", aux_id_worker);
+
+            inicializar_log( &worker_log , nombre_log, nombre_modulo);
+
+
+            iniciar_config();
+
+            fd_master = crear_conexion(IP_MASTER , PUERTO_MASTER);
+            fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
+
+
+
+            
+              pthread_t t_worker;
+
+                pthread_create(&t_worker, NULL, worker_main, NULL);
+
+                pthread_detach(t_worker);	
+
+
+    
+
     return 0;
 }

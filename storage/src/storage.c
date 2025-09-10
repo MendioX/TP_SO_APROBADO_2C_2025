@@ -1,0 +1,79 @@
+#include "storage.h"
+ char* PUERTO_ESCUCHA=NULL;
+ bool FRESH_START=NULL;
+ char* PUNTO_MONTAJE=NULL;
+ int RETARDO_OPERACION=NULL;
+ int RETARDO_ACCESO_BLOQUE=NULL;
+ char* LOG_LEVEL=NULL;
+
+void iniciar_config(){
+
+	t_config* storage_config = config_create("/configs/storage1.cfg");
+	
+	if(storage_config == NULL){
+		perror("Error al cargar el config");
+		exit(EXIT_FAILURE);
+	}
+
+
+	PUERTO_ESCUCHA = config_get_string_value(storage_config,"PUERTO_ESCUCHA");
+	FRESH_START= (strcmp(config_get_string_value(storage_config,"FRESH_START"), "TRUE") == 0) ? true : false;
+	RETARDO_OPERACION= config_get_int_value(storage_config,"RETARDO_OPERACION");
+	RETARDO_ACCESO_BLOQUE=config_get_int_value(storage_config,"RETARDO_ACCESO_BLOQUE");
+	PUNTO_MONTAJE=config_get_string_value(storage_config,"PUNTO_MONTAJE");
+	LOG_LEVEL=config_get_string_value(storage_config,"LOG_LEVEL");
+
+
+}
+
+
+void* atender_peticiones(void* fd_cliente_conectado){
+
+	log_info(server_log,"HILO DE ATENCION DE PETICIONES");
+
+	int fd_cliente = *((int*)fd_cliente_conectado);  // convertís el puntero
+    
+	free(fd_cliente_conectado); 
+	
+	while (true)
+	{
+	
+	
+		int cod_op = recibir_operacion(fd_cliente);
+
+    switch (cod_op) {
+        case MENSAJE:
+            log_info(server_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
+            break;
+        case PAQUETE:
+
+		    log_info(server_log,"LLEGO UN PAQUETE");
+             struct MyStructureMessage* msg_recibido = recibir_struct(fd_cliente);
+
+			 log_info(server_log, 
+			
+				"%d\n%d\n%d\n%d\n%s\n", 
+					msg_recibido->message_code,
+					msg_recibido->modulo_name,
+					msg_recibido->request,
+					msg_recibido->response,
+					msg_recibido->text
+			);
+
+			if (msg_recibido->request == END_QUERY)
+			{
+				
+				close(fd_cliente);
+				log_info(server_log, "FINALIZANDO CONSULTA - MATO HILO");
+				return NULL;
+			}
+		
+			break;
+	
+
+		}
+	}
+	
+	
+
+}
