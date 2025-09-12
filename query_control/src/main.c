@@ -14,7 +14,6 @@ int main(int argc, char* argv[]) {
 
     logger = log_create("log.log", "query_control", 1, LOG_LEVEL_DEBUG);
 
-    /* ---------------- ARCHIVOS DE CONFIGURACION ---------------- */
 
 	config = config_create("query_control.config");
 
