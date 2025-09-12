@@ -1,7 +1,7 @@
 #include "master.h"
 
 t_log* master_log = NULL;
-char* modulo_config = NULL;
+char* archivo_config = NULL;
 int fd_sv_master;
 
 sem_t sem_master_ready;
@@ -12,7 +12,7 @@ int main(int argc, char* argv[]) {
     
     inicializar_log( &master_log , "master.log", "MASTER ");
 
-    identificar_modulo(argc, argv, &modulo_config,1);
+    identificar_modulo(argc, argv, &archivo_config,1);
 
     iniciar_config();
 
@@ -29,6 +29,7 @@ int main(int argc, char* argv[]) {
 
     pthread_detach(t_master_conexiones);
     pthread_detach(t_master_plani);
+    pthread_exit(NULL); // evita que muera el main mientras ejecutan los hilos
 
     return 0;
 }

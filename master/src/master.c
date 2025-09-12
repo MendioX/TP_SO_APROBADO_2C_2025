@@ -1,11 +1,9 @@
 #include "master.h"
 
 
-
-
 char* PUERTO_ESCUCHA = NULL;
 char* ALGORITMO_PLANIFICACION = NULL;
-int TIEMPO_AGING = NULL;
+int TIEMPO_AGING ;
 char* LOG_LEVEL = NULL;
 
 t_dictionary* conexiones;
@@ -23,7 +21,7 @@ void iniciar_config(){
 
 	q_querys_ready = queue_create();
 
-	t_config* master_config = config_create(string_from_format("../configs/%s.cfg", archivo_config));
+	t_config* master_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
 	
 	if(master_config == NULL){
 		perror("Error al cargar el config");

@@ -24,8 +24,6 @@ int main(int argc, char* argv[]) {
 
             id_worker = atoi(aux_id_worker);
 
-
-
             char nombre_log[64];
             char nombre_modulo[64];
 
@@ -43,14 +41,12 @@ int main(int argc, char* argv[]) {
 
 
             
-              pthread_t t_worker;
+            pthread_t t_worker;
 
                 pthread_create(&t_worker, NULL, worker_main, NULL);
 
                 pthread_detach(t_worker);	
-
-
-    
-
+                pthread_exit(NULL);
+                
     return 0;
 }

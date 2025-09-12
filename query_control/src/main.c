@@ -25,7 +25,7 @@ int main(int argc, char* argv[]) {
     pthread_create(&t_query, NULL, hilo_query, NULL);
 
     pthread_detach(t_query);	
-
+    pthread_exit(NULL);
 
     return 0;
 }

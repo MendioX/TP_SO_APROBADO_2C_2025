@@ -11,8 +11,9 @@ extern int RETARDO_OPERACION;
 extern int RETARDO_ACCESO_BLOQUE;
 extern char* LOG_LEVEL;
 
-extern t_log* server_log ;
+extern t_log* storage_log ;
 extern int fd_server;
+extern char* archivo_config;
 
 
 void iniciar_config();

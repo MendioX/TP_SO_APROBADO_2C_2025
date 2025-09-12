@@ -3,22 +3,27 @@
 #include "storage.h"
 
 int fd_server = 0;
+t_log* storage_log = NULL;
 
+char* archivo_config = NULL;
 void * hilo_server();
 
 int main(int argc, char* argv[]) {
 
-    saludar("storage");
+    // saludar("storage");
+
+	identificar_modulo(argc, argv, &archivo_config,1);
 
 	iniciar_config();
 
-	inicializar_log(&server_log,"storage.log","STORAGE ");	
+	inicializar_log(&storage_log,"storage.log","STORAGE ");	
 
     pthread_t server;
 
 	pthread_create(&server, NULL, hilo_server, NULL);
 
     pthread_detach(server);	
+	pthread_exit(NULL); 
 
     return 0;
 
@@ -30,19 +35,19 @@ int main(int argc, char* argv[]) {
 void * hilo_server (){
 
 
-  	log_info(server_log, "LOG INICIADO - SERVER");
+  	log_info(storage_log, "LOG INICIADO - SOTRAGE");
 
   	
 	
-	fd_server = iniciar_servidor(PUERTO_ESCUCHA , server_log,"Server levantado OK");
+	fd_server = iniciar_servidor(PUERTO_ESCUCHA , storage_log,"Server levantado OK");
 	
-	log_info(server_log, "SERVIDOR - multi-hilo iniciado");
+	log_info(storage_log, "SERVIDOR - multi-hilo iniciado");
 
 			
 			while (true)
             {
            
-				int fd_cliente_conectado = esperar_cliente(fd_server,server_log, "Cliente Nuevo");
+				int fd_cliente_conectado = esperar_cliente(fd_server,storage_log, "Cliente Nuevo");
 			
 				// Reservar memoria para el fd
 				int* fd_ptr = malloc(sizeof(int));  		  // Pide 4 bytes de memoria

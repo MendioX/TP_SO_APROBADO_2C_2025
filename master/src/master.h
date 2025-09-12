@@ -37,7 +37,7 @@ extern char* ALGORITMO_PLANIFICACION;
 extern int TIEMPO_AGING;
 extern char* LOG_LEVEL;
 
-extern char* modulo_config;
+extern char* archivo_config;
 
 extern t_log* master_log ;
 extern int fd_sv_master;

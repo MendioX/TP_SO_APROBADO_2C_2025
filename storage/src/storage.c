@@ -1,14 +1,15 @@
 #include "storage.h"
+
  char* PUERTO_ESCUCHA=NULL;
  bool FRESH_START=NULL;
  char* PUNTO_MONTAJE=NULL;
- int RETARDO_OPERACION=NULL;
- int RETARDO_ACCESO_BLOQUE=NULL;
+ int RETARDO_OPERACION;
+ int RETARDO_ACCESO_BLOQUE;
  char* LOG_LEVEL=NULL;
 
 void iniciar_config(){
 
-	t_config* storage_config = config_create("/configs/storage1.cfg");
+	t_config* storage_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
 	
 	if(storage_config == NULL){
 		perror("Error al cargar el config");
@@ -29,7 +30,7 @@ void iniciar_config(){
 
 void* atender_peticiones(void* fd_cliente_conectado){
 
-	log_info(server_log,"HILO DE ATENCION DE PETICIONES");
+	log_info(storage_log,"HILO DE ATENCION DE PETICIONES");
 
 	int fd_cliente = *((int*)fd_cliente_conectado);  // convertís el puntero
     
@@ -43,14 +44,14 @@ void* atender_peticiones(void* fd_cliente_conectado){
 
     switch (cod_op) {
         case MENSAJE:
-            log_info(server_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
+            log_info(storage_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
             break;
         case PAQUETE:
 
-		    log_info(server_log,"LLEGO UN PAQUETE");
+		    log_info(storage_log,"LLEGO UN PAQUETE");
              struct MyStructureMessage* msg_recibido = recibir_struct(fd_cliente);
 
-			 log_info(server_log, 
+			 log_info(storage_log, 
 			
 				"%d\n%d\n%d\n%d\n%s\n", 
 					msg_recibido->message_code,
@@ -64,7 +65,7 @@ void* atender_peticiones(void* fd_cliente_conectado){
 			{
 				
 				close(fd_cliente);
-				log_info(server_log, "FINALIZANDO CONSULTA - MATO HILO");
+				log_info(storage_log, "FINALIZANDO CONSULTA - MATO HILO");
 				return NULL;
 			}
 		

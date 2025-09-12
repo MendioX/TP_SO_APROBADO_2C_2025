@@ -59,6 +59,48 @@ void * hilo_query(){
 		enviar_struct(&msg,fd_sv_master);
 
 	
+
+		//response
+
+
+		while (true)
+	{
+	
+	
+		int cod_op = recibir_operacion(fd_sv_master);
+
+    switch (cod_op) {
+        case MENSAJE:
+            log_info(query_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
+            break;
+        case PAQUETE:
+
+		    log_info(query_log,"LLEGO UN PAQUETE");
+             struct MyStructureMessage* msg_recibido = recibir_struct(fd_sv_master);
+
+			 log_info(query_log, 
+			
+				"%d\n%d\n%d\n%d\n%s\n", 
+					msg_recibido->message_code,
+					msg_recibido->modulo_name,
+					msg_recibido->request,
+					msg_recibido->response,
+					msg_recibido->text
+			);
+
+			if (msg_recibido->request == END_QUERY)
+			{
+				
+				close(fd_sv_master);
+				log_info(query_log, "FINALIZANDO CONSULTA - MATO HILO");
+				return NULL;
+			}
+		
+			break;
+	
+
+		}
+	}
 		
 
 
