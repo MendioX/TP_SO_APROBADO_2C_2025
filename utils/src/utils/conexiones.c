@@ -246,3 +246,100 @@ t_list* recibir_paquete(int socket_cliente)
 	free(buffer);
 	return valores;
 }
+
+struct MyStructureMessage* recibir_struct(int socket_cliente) {
+    
+    t_list* valores = recibir_paquete(socket_cliente);
+
+    struct MyStructureMessage* my_struct = malloc(sizeof(struct MyStructureMessage));
+
+   
+
+    int* message_len = list_remove(valores, 0);
+    my_struct->message_code = *message_len;
+
+
+    message_len = list_remove(valores, 0);
+    my_struct->modulo_name = *message_len;
+
+    message_len = list_remove(valores, 0);
+    my_struct->request = *message_len;
+
+    message_len = list_remove(valores, 0);
+    my_struct->response = *message_len;
+
+    
+    //Extrae `text` de la lista
+    int* text_len = list_remove(valores, 0);
+    my_struct->parametrosQ.text = malloc(*text_len);
+    memcpy(my_struct->parametrosQ.text, list_remove(valores, 0), *text_len);
+            
+     // Libera los elementos restantes de la lista
+    list_destroy_and_destroy_elements(valores, free);
+
+    return my_struct;
+};
+
+
+
+
+void enviar_struct(struct MyStructureMessage* my_struct, int socket_cliente) {
+    t_paquete* paquete = crear_paquete();
+
+    agregar_a_paquete(paquete, &(my_struct->message_code), sizeof(int));
+
+    agregar_a_paquete(paquete, &(my_struct->modulo_name), sizeof(int));
+
+    agregar_a_paquete(paquete, &(my_struct->request), sizeof(int));
+
+    agregar_a_paquete(paquete, &(my_struct->response), sizeof(int));
+
+    agregar_a_paquete(paquete,&(my_struct->parametrosQ.text),sizeof(int));
+
+    agregar_a_paquete(paquete,&(my_struct->parametrosQ.prioridad),sizeof(int));
+
+	// Agrega `text` al paquete
+    int text_len = strlen(my_struct->parametrosQ.text) + 1;
+    agregar_a_paquete(paquete, &text_len, sizeof(int));         // Enviar longitud de `text`
+    agregar_a_paquete(paquete, my_struct->parametrosQ.text, text_len);      // Enviar `text`
+    
+    // Envía el paquete completo
+    enviar_paquete(paquete, socket_cliente);
+
+    // Libera la memoria del paquete
+    eliminar_paquete(paquete);
+}
+
+int identificar_modulo(int argc, char *argv[] , char** param_name, int param_id) {
+    if (argc <= param_id) {
+        fprintf(stderr, "Uso: %s [identificador]\n", argv[param_id]);
+        return EXIT_FAILURE;
+    }
+
+    // Liberar memoria si ya estaba asignado
+    if (*param_name != NULL) {
+        free(*param_name);
+    }
+
+    // Asignar nuevo ID (duplicando el string para seguridad)
+    *param_name = strdup(argv[param_id]);
+    if (*param_name == NULL) {
+        perror("Error al asignar memoria para param_name");
+        return EXIT_FAILURE;
+    }
+
+    printf("Modulo[%s] iniciada correctamente.\n", *param_name);
+    return EXIT_SUCCESS;
+}
+
+int recibir_operacion(int socket_cliente)
+{
+	int cod_op;
+	if(recv(socket_cliente, &cod_op, sizeof(int), MSG_WAITALL) > 0)
+		return cod_op;
+	else
+	{
+		close(socket_cliente);
+		return -1;
+	}
+}

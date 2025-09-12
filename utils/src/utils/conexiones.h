@@ -12,13 +12,12 @@
 #include <readline/readline.h>
 #include <commons/string.h>
 #include <pthread.h>
-
+#include <commons/collections/queue.h>
 typedef enum
 {
-	MENSAJE,
+    MENSAJE,
 	PAQUETE,
-	HANDSHAKE,
-	RPTA_HANDSHAKE
+	
 }op_code;
 
 
@@ -28,11 +27,69 @@ typedef struct
 	void* stream;
 } t_buffer;
 
+
+
 typedef struct
 {
 	op_code codigo_operacion;
 	t_buffer* buffer;
 } t_paquete;
+
+
+
+typedef enum
+{   
+
+    COD_1,
+    COD_2,
+    
+}MESSAGE_CODE;
+
+
+typedef enum
+{   
+
+    STORAGE,
+    QUERY,
+    MASTER,
+    WORKER,
+    
+}MODULE_NAME;
+
+
+typedef enum
+{   
+    HANDSHAKE,
+    INIT_QUERY,
+    RUN_QUERY,
+    END_QUERY,
+    
+    
+}REQUEST;
+
+
+
+typedef enum
+{   
+
+  OK,
+  ERROR,
+    
+}RESPONSE;
+
+struct parametrosQuery{
+    char* text;
+    int prioridad;
+};
+
+struct MyStructureMessage {
+    
+    MESSAGE_CODE message_code;
+    MODULE_NAME modulo_name;
+    REQUEST request;
+    RESPONSE response;
+    struct parametrosQuery parametrosQ;
+};
 
 
 
@@ -54,3 +111,7 @@ void crear_buffer(t_paquete* paquete);
 void liberar_conexion(int socket_cliente);
 void* recibir_buffer(int* size, int socket_cliente);
 t_list* recibir_paquete(int socket_cliente);
+int recibir_operacion(int socket_cliente);
+int identificar_modulo(int argc, char *argv[] , char** param_name, int param_id);
+void enviar_struct(struct MyStructureMessage* my_struct, int socket_cliente);
+struct MyStructureMessage* recibir_struct(int socket_cliente);
