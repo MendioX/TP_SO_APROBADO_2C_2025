@@ -10,7 +10,7 @@ int fd_sv_master = NULL ;
 
 void iniciar_config(){
 
-	t_config* storage_config = config_create(string_from_format("../configs/%s.cfg", archivo_config));
+	t_config* storage_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
 	
 	if(storage_config == NULL){
 		perror("Error al cargar el config");
@@ -52,7 +52,7 @@ void * hilo_query(){
 		msg.modulo_name = QUERY;
 		msg.request = HANDSHAKE;
 		msg.response = OK;
-		msg.text = "MENSAJITO";
+		msg.text = "SOY UN QUERY";
 
 		// request
 

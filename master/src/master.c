@@ -64,6 +64,21 @@ while (true)
 				{
 				case HANDSHAKE:
 
+
+						log_info(master_log,"LLEGO UN PAQUETE");
+						
+		
+						log_info(master_log, 
+					
+						"%d\n%d\n%d\n%d\n%s\n", 
+						msj_recibido->message_code,
+						msj_recibido->modulo_name,
+						msj_recibido->request,
+						msj_recibido->response,
+						msj_recibido->text
+					);
+		
+
 						conexion_t* nueva = malloc(sizeof(conexion_t));
 						nueva->id = id_global_counter;
 						nueva->fd = fd_nuevo_cliente;

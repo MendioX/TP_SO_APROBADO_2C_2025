@@ -39,6 +39,19 @@ int main(int argc, char* argv[]) {
             fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
 
 
+            struct MyStructureMessage msg;
+
+            msg.message_code = COD_1;
+            msg.modulo_name = WORKER;
+            msg.request = HANDSHAKE;
+            msg.response = OK;
+            msg.text = "SOY UN WORKER";
+    
+            // request
+    
+            enviar_struct(&msg,fd_master);
+            enviar_struct(&msg,fd_storage);
+    
 
             
             pthread_t t_worker;
