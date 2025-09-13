@@ -14,44 +14,26 @@ int main(int argc, char* argv[]) {
 
     logger = log_create("log.log", "query_control", 1, LOG_LEVEL_DEBUG);
 
-
 	config = config_create("query_control.config");
 
 	ip_master = config_get_string_value(config, "IP_MASTER");
 	puerto_master = config_get_string_value(config, "PUERTO_MASTER");
 
-	
-
 	// Creamos una conexión hacia el servidor master
-	conexion_master = crear_conexion(ip, puerto);
+	conexion_master = crear_conexion(ip_master, puerto_master);
 
-	size_t bytes;
+    char* path_archivo = "c://path";
 
-	int32_t handshake = 1;
-	int32_t result;
+	t_paquete* un_paquete;
 
-	bytes = send(conexion_master, &handshake, sizeof(int32_t),0);
-	bytes = recv(conexion_master, &result, sizeof(int32_t), MSG_WAITALL);
+	un_paquete = crear_paquete();
 
-	if (result == 0){
-		// Handshake OK
-		log_info(logger, "Handshake OK con master");
-	} else {
-		// Hanshake ERROR
-		log_info(logger, "Handshake ERROR con master");
-	}
+	agregar_a_paquete(un_paquete,path_archivo, sizeof(path_archivo));
 
-    char* path_archivo = "path";
+	enviar_paquete(un_paquete,conexion_master);
 
 
-	// Enviamos al servidor el valor de path_archivo como mensaje
-
-	enviar_mensaje(path_archivo,conexion_master);
-
-	terminar_programa(conexion, logger, config);
-
-    /* Y por ultimo, hay que liberar lo que utilizamos (conexion, log y config) */
-    close(conexion_master;
+    close(conexion_master);
     log_destroy(logger);
 	config_destroy(config);
 

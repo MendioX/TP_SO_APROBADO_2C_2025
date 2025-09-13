@@ -1,7 +1,7 @@
 #include <utils/conexiones.h>
 
 
-int iniciar_servidor(puerto)
+int iniciar_servidor_storage()
 {
 	int socket_servidor;
 
@@ -12,7 +12,38 @@ int iniciar_servidor(puerto)
 	hints.ai_socktype = SOCK_STREAM;
 	hints.ai_flags = AI_PASSIVE;
 
-	getaddrinfo(NULL, puerto, &hints, &servinfo);
+	getaddrinfo(NULL, PUERTO_ESCUCHA_STORAGE, &hints, &servinfo);
+
+	// Creamos el socket de escucha del servidor
+
+	socket_servidor = socket(servinfo->ai_family,
+					        servinfo->ai_socktype,
+							servinfo->ai_protocol);
+	// Asociamos el socket a un puerto
+
+	bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen);
+
+	// Escuchamos las conexiones entrantes
+	listen(socket_servidor, SOMAXCONN);
+
+	freeaddrinfo(servinfo);
+	//log_trace(logger, "Listo para escuchar a mi cliente");
+
+	return socket_servidor;
+}
+
+int iniciar_servidor_master()
+{
+	int socket_servidor;
+
+	struct addrinfo hints, *servinfo, *p;
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_INET;
+	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_flags = AI_PASSIVE;
+
+	getaddrinfo(NULL, PUERTO_ESCUCHA_MASTER, &hints, &servinfo);
 
 	// Creamos el socket de escucha del servidor
 
@@ -68,11 +99,11 @@ void* recibir_buffer(int* size, int socket_cliente)
 	return buffer;
 }
 
-void recibir_mensaje(int socket_cliente)
+void recibir_mensaje(int socket_cliente, t_log* logger)
 {
 	int size;
 	char* buffer = recibir_buffer(&size, socket_cliente);
-	//log_info(logger, "Me llego el mensaje %s", buffer);
+	log_info(logger, "Me llego el mensaje %s", buffer);
 	free(buffer);
 }
 

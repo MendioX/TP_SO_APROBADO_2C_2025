@@ -14,7 +14,9 @@
 
 
 
-#define PUERTO "4444"
+#define PUERTO_ESCUCHA_STORAGE "9002"
+#define PUERTO_ESCUCHA_MASTER "9001"
+
 
 
 typedef enum
@@ -39,10 +41,11 @@ typedef struct
 
 void* recibir_buffer(int*, int);
 
-int iniciar_servidor(char*);
+int iniciar_servidor_storage();
+int iniciar_servidor_master();
 int esperar_cliente(int);
 t_list* recibir_paquete(int);
-void recibir_mensaje(int);
+void recibir_mensaje(int, t_log*);
 int recibir_operacion(int);
 
 int crear_conexion(char* ip, char* puerto);

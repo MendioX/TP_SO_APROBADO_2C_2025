@@ -1,63 +1,59 @@
 #include "main.h"
 
+char* path;
+t_log* logger;
 
 int main(int argc, char* argv[]) {
     saludar("master");
 
-t_log* logger;
-t_config* config;
-char* puerto_escucha;
-char* log_level;
+	
 
+	t_config* config;
+	
+	config = config_create("master.config");
 
-config = config_create("master.config");
+	logger = log_create("log.log", "master", 1, LOG_LEVEL_DEBUG);
 
+	int server_master = iniciar_servidor_master();
 
-puerto_escucha = config_get_string_value(config, "PUERTO_ESCUCHA");
-log_level = config_get_string_value(config, "LOG_LEVEL");
+	log_info(logger, "Servidor listo para recibir al cliente query");
 
+	int cliente_query = esperar_cliente(server_master);
 
-logger = log_create("log.log", "master", 1, log_level);
+	t_list* path;
 
-int server_worker = iniciar_servidor(puerto_escucha);
-log_info(logger, "Servidor listo para recibir al cliente worker");
-int cliente_worker = esperar_cliente(server_worker);
+    int cod_op = recibir_operacion(cliente_query);
+	
+	path = recibir_paquete(cliente_query);
 
-	while (1) {
-		int cod_op = recibir_operacion(cliente_worker);
-		switch (cod_op) {
-		case MENSAJE:
-			recibir_mensaje(cliente_worker);
-			break;
-		case -1:
-			log_error(logger, "el cliente se desconecto. Terminando servidor");
-			return EXIT_FAILURE;
-		default:
-			log_warning(logger,"Operacion desconocida. No quieras meter la pata");
-			break;
-		}
-	}  
+	
+	log_info(logger, "Me llegaron los siguientes valores:\n");
+	
+	list_iterate(path, (void*) iterator);
+	
+	int server_master_worker = iniciar_servidor_master();
 
-int server_query_control = iniciar_servidor(puerto_escucha);
-log_info(logger, "Servidor listo para recibir al cliente query control");
-int cliente_query_control = esperar_cliente(server_query_control);
+	log_info(logger, "Servidor listo para recibir al cliente worker");
 
-	while (1) {
-		int cod_op = recibir_operacion(cliente_query_control);
-		switch (cod_op) {
-		case MENSAJE:
-			recibir_mensaje(cliente_query_control);
-			break;
-		case -1:
-			log_error(logger, "el cliente se desconecto. Terminando servidor");
-			return EXIT_FAILURE;
-		default:
-			log_warning(logger,"Operacion desconocida. No quieras meter la pata");
-			break;
-		}
-	}  
+	int cliente_worker = esperar_cliente(server_master_worker);
 
+	log_info(logger, "Cliente worker conectado, se le envia el path");
 
-    return 0;
+	t_paquete* un_paquete;
+
+	un_paquete = crear_paquete();
+
+	agregar_a_paquete(un_paquete,path, sizeof(path));
+
+	enviar_paquete(un_paquete,cliente_worker);
+
+	return EXIT_SUCCESS;
 }
+
+void iterator(char* value) {
+	log_info(logger,"%s", value);
+}
+
+
+
 

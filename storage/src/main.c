@@ -1,43 +1,36 @@
 #include "main.h"
 
-t_log* logger;
 
 int main(int argc, char* argv[]) {
     saludar("storage");
 
-  logger = log_create("log.log", "storage", 1, LOG_LEVEL_DEBUG);
-
-	int server_fd = iniciar_servidor();
-	log_info(logger, "Servidor listo para recibir al cliente");
-	int cliente_fd = esperar_cliente(server_fd);
-
-	size_t bytes;
-
-	int32_t handshake;
-	int32_t resultOK = 0;
-	int32_t resultError = -1;
-
-	bytes = recv(cliente_fd, &handshake, sizeof(int32_t), MSG_WAITALL);
+	t_log* logger;
+	t_config* config;
 	
-	if (handshake == 1){
-		bytes = send(cliente_fd, &resultOK, sizeof(int32_t), 0);
-		log_info(logger, "Handshake OK");
-	} else {
-		bytes = send(cliente_fd, &resultError, sizeof(int32_t), 0);
-		log_info(logger, "Handshake ERROR");
-	}
 
+	config = config_create("storage.config");
+
+	logger = log_create("log.log", "storage", 1, LOG_LEVEL_DEBUG);
+
+	int server_storage = iniciar_servidor_storage();
+
+	log_info(logger, "Servidor listo para recibir al cliente");
+
+	int cliente_worker = esperar_cliente(server_storage);
+
+	char* respuesta_tamanio = "999";
 
 
 	t_list* lista;
 	while (1) {
-		int cod_op = recibir_operacion(cliente_fd);
+		int cod_op = recibir_operacion(cliente_worker);
 		switch (cod_op) {
 		case MENSAJE:
-			recibir_mensaje(cliente_fd);
+			recibir_mensaje(cliente_worker, logger);
+			enviar_mensaje(respuesta_tamanio, cliente_worker); 
 			break;
 		case PAQUETE:
-			lista = recibir_paquete(cliente_fd);
+			lista = recibir_paquete(cliente_worker);
 			log_info(logger, "Me llegaron los siguientes valores:\n");
 			//list_iterate(lista, (void*) iterator);
 			break;
@@ -48,10 +41,11 @@ int main(int argc, char* argv[]) {
 			log_warning(logger,"Operacion desconocida. No quieras meter la pata");
 			break;
 		}
-	}  
-    return 0;
+	}
+	return EXIT_SUCCESS;
 }
-
-//void iterator(char* value) {
-//	log_info(logger,"%s", value);
-//}
+/*
+void iterator(char* value) {
+	log_info(logger,"%s", value);
+}
+*/

@@ -2,60 +2,51 @@
 
 int main(int argc, char* argv[]) {
     saludar("worker");
-	/*---------------------------------------------------PARTE 2-------------------------------------------------------------*/
-
-	int conexion;
-	char* ip;
-	char* puerto;
-	char* valor;
+	
+	int conexion_storage;
+	char* ip_storage;
+	char* puerto_storage;
+	int conexion_master;
+	char* ip_master;
+	char* puerto_master;
 
 	t_log* logger;
 	t_config* config;
 
-	/* ---------------- LOGGING ---------------- */
 
-    logger = log_create("log.log", "Worker", 1, LOG_LEVEL_DEBUG);
+	config = config_create("worker.config");
 
-    config = config_create("worker.config");
-
-	ip = config_get_string_value(config, "IP");
-	puerto = config_get_string_value(config, "PUERTO");
-	valor = config_get_string_value(config, "CLAVE");
-	
-
-	// Creamos una conexión hacia el servidor
-	conexion = crear_conexion(ip, puerto);
-
-	size_t bytes;
-
-	int32_t handshake = 1;
-	int32_t result;
-
-	bytes = send(conexion, &handshake, sizeof(int32_t),0);
-	bytes = recv(conexion, &result, sizeof(int32_t), MSG_WAITALL);
-
-	if (result == 0){
-		// Handshake OK
-		log_info(logger, "Handshake OK");
-	} else {
-		// Hanshake ERROR
-		log_info(logger, "Handshake ERROR");
-	}
+	logger = log_create("log.log", "worker", 1, LOG_LEVEL_DEBUG);
 
 
-	// Enviamos al servidor el valor de CLAVE como mensaje
+	ip_storage = config_get_string_value(config, "IP_STORAGE");
+	puerto_storage = config_get_string_value(config, "PUERTO_STORAGE");
 
-	enviar_mensaje(valor,conexion);
+	ip_master = config_get_string_value(config, "IP_MASTER");
+	puerto_master = config_get_string_value(config, "PUERTO_MASTER");
 
-	// Armamos y enviamos el paquete
-	//paquetin = paquete(conexion);
 
-	//enviar_paquete();
+	conexion_master = crear_conexion(ip_master, puerto_master);
 
-	terminar_programa(conexion, logger, config);
+	log_info(logger, "conectado al master");
 
-	/*---------------------------------------------------PARTE 5-------------------------------------------------------------*/
-	// Proximamente
+	recibir_mensaje(conexion_master, logger);
+
+	conexion_storage = crear_conexion(ip_storage, puerto_storage);
+
+	log_info(logger, "conectado al storage");
+
+	char* valor = "tamanio";
+
+	enviar_mensaje(valor, conexion_storage); 
+
+	recibir_mensaje(conexion_storage, logger);
+
+
+	close(conexion_storage);
+	close(conexion_master);
+	log_destroy(logger);
+	config_destroy(config);
 
     return 0;
 }
