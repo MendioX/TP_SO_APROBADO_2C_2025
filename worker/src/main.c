@@ -5,11 +5,11 @@
 
 char * modulo_config = NULL;
 
-int id_worker = NULL;
+int id_worker ;
 
 
-int fd_master = NULL;
-int fd_storage = NULL;
+int fd_master ;
+int fd_storage ;
 
 t_log* worker_log = NULL;
 
@@ -39,18 +39,18 @@ int main(int argc, char* argv[]) {
             fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
 
 
-            struct MyStructureMessage msg;
+            struct MyStructureMessage* msg = crear_mensaje();
 
-            msg.message_code = COD_1;
-            msg.modulo_name = WORKER;
-            msg.request = HANDSHAKE;
-            msg.response = OK;
-            msg.text = "SOY UN WORKER";
+            msg->message_code = COD_1;
+            msg->modulo_name = WORKER;
+            msg->request = HANDSHAKE;
+            msg->response = OK;
+            msg->text = "SOY UN WORKER";
     
             // request
     
-            enviar_struct(&msg,fd_master);
-            enviar_struct(&msg,fd_storage);
+            enviar_struct(msg,fd_master);
+            enviar_struct(msg,fd_storage);
     
 
             

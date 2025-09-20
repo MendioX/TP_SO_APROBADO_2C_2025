@@ -13,7 +13,6 @@ struct MyStructureMessage* recibir_struct(int socket_cliente) {
     int* message_len = list_remove(valores, 0);
     my_struct->message_code = *message_len;
 
-
     message_len = list_remove(valores, 0);
     my_struct->modulo_name = *message_len;
 
@@ -23,11 +22,23 @@ struct MyStructureMessage* recibir_struct(int socket_cliente) {
     message_len = list_remove(valores, 0);
     my_struct->response = *message_len;
 
+	message_len = list_remove(valores, 0);
+    my_struct->query_prioridad = *message_len;
+
+	message_len = list_remove(valores, 0);
+    my_struct->query_id = *message_len;
+
+
     
     //Extrae `text` de la lista
     int* text_len = list_remove(valores, 0);
     my_struct->text = malloc(*text_len);
     memcpy(my_struct->text, list_remove(valores, 0), *text_len);
+
+	//Extrae `query_name` de la lista
+    int* query_name_len = list_remove(valores, 0);
+    my_struct->query_name = malloc(*query_name_len);
+    memcpy(my_struct->query_name, list_remove(valores, 0), *query_name_len);
             
      // Libera los elementos restantes de la lista
     list_destroy_and_destroy_elements(valores, free);
@@ -51,12 +62,21 @@ void enviar_struct(struct MyStructureMessage* my_struct, int socket_cliente) {
 
     agregar_a_paquete(paquete, &(my_struct->response), sizeof(int));
 
+	agregar_a_paquete(paquete, &(my_struct->query_prioridad), sizeof(int));
+
+	agregar_a_paquete(paquete, &(my_struct->query_id), sizeof(int));
 
 	// Agrega `text` al paquete
     int text_len = strlen(my_struct->text) + 1;
     agregar_a_paquete(paquete, &text_len, sizeof(int));         // Enviar longitud de `text`
     agregar_a_paquete(paquete, my_struct->text, text_len);      // Enviar `text`
-    
+
+	// Agrega `query_name` al paquete
+    int query_name_len = strlen(my_struct->query_name) + 1;
+    agregar_a_paquete(paquete, &query_name_len, sizeof(int));         // Enviar longitud de `query_name`
+    agregar_a_paquete(paquete, my_struct->query_name, query_name_len);      // Enviar `query_name`
+
+
     // Envía el paquete completo
     enviar_paquete(paquete, socket_cliente);
 
@@ -326,7 +346,7 @@ int identificar_modulo(int argc, char *argv[] , char** param_name, int param_id)
 
     // Liberar memoria si ya estaba asignado
     if (*param_name != NULL) {
-        free(*param_name);
+        // free(*param_name);
     }
 
     // Asignar nuevo ID (duplicando el string para seguridad)
@@ -350,4 +370,24 @@ void inicializar_log(t_log** log_new , char* log_name , char* name_descriptor){
 		perror("Error al cargar el log");
 		exit(EXIT_FAILURE);
 	}
+}
+
+
+
+
+struct MyStructureMessage* crear_mensaje() {
+    struct MyStructureMessage* msg = malloc(sizeof(struct MyStructureMessage));
+    if (!msg) return NULL; // defensivo
+
+    msg->message_code = 0;
+    msg->modulo_name = 0;
+    msg->request = 0;
+    msg->response = 0;
+    msg->query_prioridad = 0;
+    msg->query_id = -1;
+
+    msg->text = "";
+    msg->query_name = "";
+
+    return msg;
 }
