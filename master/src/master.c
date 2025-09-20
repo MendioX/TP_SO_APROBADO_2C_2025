@@ -69,14 +69,12 @@ while (true)
 						
 		
 						log_info(master_log, 
-					
 						"%d\n%d\n%d\n%d\n%s\n", 
 						msj_recibido->message_code,
 						msj_recibido->modulo_name,
 						msj_recibido->request,
 						msj_recibido->response,
-						msj_recibido->text
-					);
+						msj_recibido->text);
 		
 
 						conexion_t* nueva = malloc(sizeof(conexion_t));
@@ -109,7 +107,7 @@ while (true)
 						break;
 
 						case WORKER:
-							/* Agregamos el worker a la lista para que pueda ser planificado por el maaster */
+							/* Agregamos el worker a la lista para que pueda ser planificado por el master */
 
 								worker* nuevo = malloc(sizeof(worker));
 								nuevo->fd = fd_nuevo_cliente;

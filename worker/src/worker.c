@@ -32,14 +32,57 @@ void iniciar_config()
     LOG_LEVEL = config_get_string_value(worker_config, "LOG_LEVEL");
 }
 
-void *worker_main() {
+void *worker_main(void *arg) { //Como parámetro el pthread_create le va a mandar como arg un void* (que va a ser el path de la query)
 
     log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK");
 
     while (true)
     {
-        /* code */
-    
+        /*En este punto lo unico que hicimos fue avisarle a master que se conectó un worker.
+        Este worker_main será el encargado de ejecutar todas las instrucciones de la query que se le asignó.
+        El void* arg recibido es el nombre de la query. */
+
+        //Convertimos el void* a char*
+        char *nombreQuery = (char*) arg; //Nombre del Query a ejecutar
+
+        //Ahora armamos el path completo para poder abrir el archivo usando las funciones de las commons
+        //Creo uno vacío, agrego el path de las config, un /, y el nombre => /utnso/queries/nombre.f
+        char* pathQuery = string_new();
+        string_append (&pathQuery, PATH_SCRIPTS);
+        string_append (&pathQuery, "/");
+        string_append (&pathQuery, nombreQuery); 
+
+        FILE *archivoQuery = fopen(pathQuery,"r");
+        if (archivoQuery == NULL){
+
+            printf("NO SE ENCONTRÓ EL ARCHIVO");
+
+        } else {
+
+            //Se encontró el archivo, comienzo a leerlo y hacer un switch según las funciones a ejecutar
+            
+            /*Para leerlo tendría que guardar las letras hasta el primer espacio así sé que función
+            va a ser la que caiga en el switch, y a partir de donde tengo que leer el resto de 
+            la instrucción.*/
+
+            char* INSTRUCCION;
+            INSTRUCCION = leerInstruccion(archivoQuery); //Lo hago en una funcion x prolijidad
+        }
+
     }
+
+}
     
+char* leerInstruccion(FILE *archivoQuery){
+    char* INSTRUCCION = string_new();
+    char leido;
+    while (fread(&leido, sizeof(char), 1, archivoQuery) == 1){ //Lee letrita por letrita
+        if(leido == ' ') break;
+        else {
+            char aux[2]={leido, '\0'};
+            string_append(INSTRUCCION, aux); //append no acepta un caracter asi que tengo que crear un vector
+        }
+    }
+
+    return INSTRUCCION;
 }

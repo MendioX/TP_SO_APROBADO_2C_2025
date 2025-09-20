@@ -94,6 +94,14 @@ void* serializar_paquete(t_paquete* paquete, int bytes)
 
 void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio)
 {
+	/*
+	A diferencia de como mostraron en la cátedra, en el paquete se va agregando de a pedazos.
+	O sea en vez de agregar todo al buffer de una primero se llena el paquete, cada vez que quiera
+	agregarle algo al paquete tengo que llamar a esta funcion. Recibe la informacion y guarda su tamaño.
+	De esta forma la proxima vez que llame a la funcion va a agregar la nueva info donde terminó la otra.
+	*/
+
+
 	paquete->buffer->stream = realloc(paquete->buffer->stream, paquete->buffer->size + tamanio + sizeof(int));
 
 	memcpy(paquete->buffer->stream + paquete->buffer->size, &tamanio, sizeof(int));
