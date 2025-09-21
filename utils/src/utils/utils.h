@@ -25,7 +25,18 @@
 #include <semaphore.h>
 
 
+typedef enum{
 
+    CREATE,
+    TRUNCATE,
+    WRITE,
+    READ,
+    TAG,
+    COMMIT,
+    FLUSH,
+    DELETE,
+    END,
+}intrucciones;
 
 
 typedef enum

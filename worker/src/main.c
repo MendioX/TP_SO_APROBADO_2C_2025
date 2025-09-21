@@ -1,21 +1,17 @@
 #include "worker.h"
 
 
-
-
 char * modulo_config = NULL;
 
-int id_worker = NULL;
+int id_worker = 0;
 
 
-int fd_master = NULL;
-int fd_storage = NULL;
+int fd_master = 0;
+int fd_storage = 0;
 
 t_log* worker_log = NULL;
 
 int main(int argc, char* argv[]) {
-
-
             
             identificar_modulo(argc, argv, &modulo_config,1);
 

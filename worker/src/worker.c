@@ -4,8 +4,8 @@ char *IP_MASTER = NULL;
 char *PUERTO_MASTER = NULL;
 char *IP_STORAGE = NULL;
 char *PUERTO_STORAGE = NULL;
-int TAM_MEMORIA = NULL;
-int RETARDO_MEMORIA = NULL;
+int TAM_MEMORIA = 0;
+int RETARDO_MEMORIA = 0;
 char *ALGORITMO_REEMPLAZO = NULL;
 char *PATH_SCRIPTS = NULL;
 char *LOG_LEVEL = NULL;
@@ -38,8 +38,37 @@ void *worker_main() {
 
     while (true)
     {
-        /* code */
     
     }
     
+}
+
+
+void queryControl(FILE* archivo,int pc){  //Paso el archivo de las query y el pc para buscar la instruccion
+    char* NOMBRE_FILE;
+    char* TAG;
+    int TAMANIO;
+
+     //Para buscar el 
+
+    FILE *file = fopen(archivo, "r"); // "r" = modo lectura 
+    if (!file) {
+        perror("No se pudo abrir el archivo");
+        return 1;
+    }
+
+    //Deabajo hay que parsear el archivo y usar un switch para elegir la intruccion
+
+    
+
+    
+
+
+
+
+
+    fclose(file); // siempre cerrar
+    return 0;
+
+
 }

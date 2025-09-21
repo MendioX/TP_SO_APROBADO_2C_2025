@@ -28,6 +28,6 @@ void iniciar_config();
 
 
 void * worker_main();
-
+void queryControl(FILE* archivo,int pc);
 
 #endif
