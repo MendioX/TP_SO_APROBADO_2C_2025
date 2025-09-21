@@ -53,36 +53,101 @@ void *worker_main(void *arg) { //Como parámetro el pthread_create le va a manda
         string_append (&pathQuery, nombreQuery); 
 
         FILE *archivoQuery = fopen(pathQuery,"r");
+
         if (archivoQuery == NULL){
 
             printf("NO SE ENCONTRÓ EL ARCHIVO");
+            return; //termina el hilo
 
-        } else {
+        } 
 
-            //Se encontró el archivo, comienzo a leerlo y hacer un switch según las funciones a ejecutar
-            
-            /*Para leerlo tendría que guardar las letras hasta el primer espacio así sé que función
-            va a ser la que caiga en el switch, y a partir de donde tengo que leer el resto de 
-            la instrucción.*/
+        //Se encontró el archivo, comienzo a leerlo y hacer un switch según las funciones a ejecutar
+        //Para leerlo definí una "INSTRUCCION" (tipo enum) para meter en el switch, está definida en el utils.h
 
-            char* INSTRUCCION;
-            INSTRUCCION = leerInstruccion(archivoQuery); //Lo hago en una funcion x prolijidad
+        switch (leerInstruccion(archivoQuery)){
+            case CREATE:{
+                /* code */
+                break;
+            }
+
+            case TRUNCATE:{
+                /* code */
+                break;
+            }
+
+            case WRITE:{
+                /* code */
+                break;
+            }
+
+            case READ:{
+                /* code */
+                break;
+            }
+
+            case TAG:{
+                /* code */
+                break;
+            }
+
+            case COMMIT:{
+                /* code */
+                break;
+            }
+
+            case FLUSH:{
+                /* code */
+                break;
+            }
+
+            case DELETE:{
+                /* code */
+                break;
+            }
+
+            case END:{
+                /* code */
+                break;
+            }
+
+            default:{
+                printf("NO SE ENCONTRÓ LA INSTRUCCIÓN");
+                break;
+            }
         }
 
+        fclose(archivoQuery); //este no se si iria aca o afuera del while
     }
 
 }
     
-char* leerInstruccion(FILE *archivoQuery){
-    char* INSTRUCCION = string_new();
+INSTRUCCION leerInstruccion(FILE *archivoQuery){ //Lee la instruccion del archivo (primera palabra de la linea)
+    char* instrucc = string_new();
     char leido;
     while (fread(&leido, sizeof(char), 1, archivoQuery) == 1){ //Lee letrita por letrita
         if(leido == ' ') break;
         else {
             char aux[2]={leido, '\0'};
-            string_append(INSTRUCCION, aux); //append no acepta un caracter asi que tengo que crear un vector
+            string_append(instrucc, aux); //append no acepta un caracter asi que tengo que crear un vector
         }
     }
 
-    return INSTRUCCION;
+    char* instrucc = ;
+    //Usando las func de las commons comparo si lo leido es = a una instruccion de query
+    if (string_equals_ignore_case(instrucc, "CREATE")) return CREATE;
+    if (string_equals_ignore_case(instrucc, "TRUNCATE")) return TRUNCATE;
+    if (string_equals_ignore_case(instrucc, "WRITE")) return WRITE;
+    if (string_equals_ignore_case(instrucc, "READ")) return READ;
+    if (string_equals_ignore_case(instrucc, "TAG")) return TAG;
+    if (string_equals_ignore_case(instrucc, "COMMIT")) return COMMIT;
+    if (string_equals_ignore_case(instrucc, "FLUSH")) return FLUSH;
+    if (string_equals_ignore_case(instrucc, "DELETE")) return DELETE;
+    if (string_equals_ignore_case(instrucc, "END")) return END;
+    
+    //Si no retornó antes es porque leyó mal
+    printf("ERROR EN LA LECTURA");
+    return -1;
 }
+
+/*Esto solo lee una instrucción, habria que meter todo dentro de un while != feof para que esto se ejecute hasta que termine
+el archivo Query*/
