@@ -23,7 +23,11 @@ struct MyStructureMessage* recibir_struct(int socket_cliente) {
     message_len = list_remove(valores, 0);
     my_struct->response = *message_len;
 
+	message_len = list_remove(valores, 0);
+	my_struct->pc = *message_len;
+
     
+
     //Extrae `text` de la lista
     int* text_len = list_remove(valores, 0);
     my_struct->text = malloc(*text_len);
@@ -50,6 +54,9 @@ void enviar_struct(struct MyStructureMessage* my_struct, int socket_cliente) {
     agregar_a_paquete(paquete, &(my_struct->request), sizeof(int));
 
     agregar_a_paquete(paquete, &(my_struct->response), sizeof(int));
+
+	agregar_a_paquete(paquete, &(my_struct->pc), sizeof(int));
+
 
 
 	// Agrega `text` al paquete

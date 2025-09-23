@@ -28,6 +28,6 @@ void iniciar_config();
 
 
 void * worker_main();
-void queryControl(FILE* archivo,int pc);
+void queryControl(char* path,int pc);
 
 #endif

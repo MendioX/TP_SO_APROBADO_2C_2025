@@ -10,6 +10,8 @@ char *ALGORITMO_REEMPLAZO = NULL;
 char *PATH_SCRIPTS = NULL;
 char *LOG_LEVEL = NULL;
 
+
+
 void iniciar_config()
 {
 
@@ -44,31 +46,99 @@ void *worker_main() {
 }
 
 
-void queryControl(FILE* archivo,int pc){  //Paso el archivo de las query y el pc para buscar la instruccion
-    char* NOMBRE_FILE;
-    char* TAG;
-    int TAMANIO;
+void queryControl(char* path,int pc){  //Paso el archivo de las query y el pc para buscar la instruccion
+    
+    //recibimos el pc para elegir el archivo query
 
-     //Para buscar el 
+    char* nuevoPath=NULL;
 
-    FILE *file = fopen(archivo, "r"); // "r" = modo lectura 
-    if (!file) {
-        perror("No se pudo abrir el archivo");
-        return 1;
+    int cod_op= recibir_operacion(fd_master);
+    
+    switch (cod_op)
+    {
+    case MENSAJE:
+        printf("Mensaje");
+        break;
+    case PAQUETE:
+        struct MyStructureMessage* recibido = recibir_struct(fd_master);
+
+        log_info(worker_log,"PC RECIBIDO: %d", recibido->pc);        
+    default:
+        break;
+    }
+    
+    sprintf(nuevoPath, path,"/%d",pc);
+
+    FILE* f = fopen(nuevoPath, "r");  // Abrimos el archivo con el path nuevo 
+    if (f == NULL) {
+        perror("Error al abrir el archivo");
+        
+        //return 1;
     }
 
-    //Deabajo hay que parsear el archivo y usar un switch para elegir la intruccion
-
-    
-
-    
+    char buffer[256];
 
 
+    //Parseamos el archivo para interpretar las instrucciones de la query
+    while (fgets(buffer, sizeof(buffer), f)) {
+        // Eliminar salto de línea final
+        buffer[strcspn(buffer, "\n")] = 0;
+
+        // Tokenizar
+        char *cmd = strtok(buffer, " "); // primer palabra
+        if (!cmd) continue; // línea vacía
+
+        if (strcmp(cmd, "CREATE") == 0) {
+            char *arg = strtok(NULL, " ");
+            printf("[CREATE] -> %s\n", arg);
+        }
+        else if (strcmp(cmd, "TRUNCATE") == 0) {
+            char *arg1 = strtok(NULL, " ");
+            char *arg2 = strtok(NULL, " ");
+            printf("[TRUNCATE] -> %s %s\n", arg1, arg2);
+        }
+        else if (strcmp(cmd, "WRITE") == 0) {
+            char *arg1 = strtok(NULL, " ");
+            char *arg2 = strtok(NULL, " ");
+            char *arg3 = strtok(NULL, " ");
+            printf("[WRITE] -> %s %s %s\n", arg1, arg2, arg3);
+        }
+        else if (strcmp(cmd, "FLUSH") == 0) {
+            char *arg = strtok(NULL, " ");
+            printf("[FLUSH] -> %s\n", arg);
+        }
+        else if (strcmp(cmd, "COMMIT") == 0) {
+            char *arg = strtok(NULL, " ");
+            printf("[COMMIT] -> %s\n", arg);
+        }
+        else if (strcmp(cmd, "READ") == 0) {
+            char *arg1 = strtok(NULL, " ");
+            char *arg2 = strtok(NULL, " ");
+            char *arg3 = strtok(NULL, " ");
+            printf("[READ] -> %s %s %s\n", arg1, arg2, arg3);
+        }
+        else if (strcmp(cmd, "TAG") == 0) {
+            char *arg1 = strtok(NULL, " ");
+            char *arg2 = strtok(NULL, " ");
+            printf("[TAG] -> %s %s\n", arg1, arg2);
+        }
+        else if (strcmp(cmd, "DELETE") == 0) {
+            char *arg = strtok(NULL, " ");
+            printf("[DELETE] -> %s\n", arg);
+        }
+        else if (strcmp(cmd, "END") == 0) {
+            printf("[END]\n");
+            break; // terminamos
+        }
+        else {
+            printf("Comando desconocido: %s\n", cmd);
+        }
+    }
+
+    fclose(f);
 
 
 
-    fclose(file); // siempre cerrar
-    return 0;
 
 
 }

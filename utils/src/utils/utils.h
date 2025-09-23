@@ -89,8 +89,7 @@ typedef enum
     INIT_QUERY,
     RUN_QUERY,
     END_QUERY,
-    
-    
+
 }REQUEST;
 
 
@@ -110,6 +109,7 @@ struct MyStructureMessage {
     REQUEST request;
     RESPONSE response;
     char * text;
+    int pc;
 
 };
 

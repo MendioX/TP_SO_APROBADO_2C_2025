@@ -57,5 +57,6 @@ int main(int argc, char* argv[]) {
                 pthread_detach(t_worker);	
                 pthread_exit(NULL);
                 
+                
     return 0;
 }
