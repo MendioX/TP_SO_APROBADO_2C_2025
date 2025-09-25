@@ -64,63 +64,18 @@ void *worker_main(void *arg) { //Como parámetro el pthread_create le va a manda
         //Se encontró el archivo, comienzo a leerlo y hacer un switch según las funciones a ejecutar
         //Para leerlo definí una "INSTRUCCION" (tipo enum) para meter en el switch, está definida en el utils.h
 
-        switch (leerInstruccion(archivoQuery)){
-            case CREATE:{
-                /* code */
-                break;
-            }
+        while (!feof(archivoQuery)){
+            INSTRUCCION instruccion = leerInstruccion(archivoQuery);
+            ejecutarInstruccion(instruccion);
 
-            case TRUNCATE:{
-                /* code */
-                break;
-            }
-
-            case WRITE:{
-                /* code */
-                break;
-            }
-
-            case READ:{
-                /* code */
-                break;
-            }
-
-            case TAG:{
-                /* code */
-                break;
-            }
-
-            case COMMIT:{
-                /* code */
-                break;
-            }
-
-            case FLUSH:{
-                /* code */
-                break;
-            }
-
-            case DELETE:{
-                /* code */
-                break;
-            }
-
-            case END:{
-                /* code */
-                break;
-            }
-
-            default:{
-                printf("NO SE ENCONTRÓ LA INSTRUCCIÓN");
-                break;
-            }
-        }
+        }            
 
         fclose(archivoQuery); //este no se si iria aca o afuera del while
     }
 
 }
-    
+
+
 INSTRUCCION leerInstruccion(FILE *archivoQuery){ //Lee la instruccion del archivo (primera palabra de la linea)
     char* instrucc = string_new();
     char leido;
@@ -132,22 +87,111 @@ INSTRUCCION leerInstruccion(FILE *archivoQuery){ //Lee la instruccion del archiv
         }
     }
 
-    char* instrucc = ;
+    
     //Usando las func de las commons comparo si lo leido es = a una instruccion de query
-    if (string_equals_ignore_case(instrucc, "CREATE")) return CREATE;
-    if (string_equals_ignore_case(instrucc, "TRUNCATE")) return TRUNCATE;
-    if (string_equals_ignore_case(instrucc, "WRITE")) return WRITE;
-    if (string_equals_ignore_case(instrucc, "READ")) return READ;
-    if (string_equals_ignore_case(instrucc, "TAG")) return TAG;
-    if (string_equals_ignore_case(instrucc, "COMMIT")) return COMMIT;
-    if (string_equals_ignore_case(instrucc, "FLUSH")) return FLUSH;
-    if (string_equals_ignore_case(instrucc, "DELETE")) return DELETE;
-    if (string_equals_ignore_case(instrucc, "END")) return END;
+    if (string_equals_ignore_case(instrucc, "CREATE")) {free(instrucc); return CREATE;}
+    if (string_equals_ignore_case(instrucc, "TRUNCATE")) {free(instrucc); return TRUNCATE;}
+    if (string_equals_ignore_case(instrucc, "WRITE")) {free(instrucc); return WRITE;}
+    if (string_equals_ignore_case(instrucc, "READ")) {free(instrucc); return READ;}
+    if (string_equals_ignore_case(instrucc, "TAG")) {free(instrucc); return TAG;}
+    if (string_equals_ignore_case(instrucc, "COMMIT")) {free(instrucc); return COMMIT;}
+    if (string_equals_ignore_case(instrucc, "FLUSH")) {free(instrucc); return FLUSH;}
+    if (string_equals_ignore_case(instrucc, "DELETE")) {free(instrucc); return DELETE;}
+    if (string_equals_ignore_case(instrucc, "END")) {free(instrucc); return END;}
     
     //Si no retornó antes es porque leyó mal
     printf("ERROR EN LA LECTURA");
+    free(instrucc);
     return -1;
 }
 
 /*Esto solo lee una instrucción, habria que meter todo dentro de un while != feof para que esto se ejecute hasta que termine
 el archivo Query*/
+
+void ejecutarInstruccion(int instruccion, FILE* archivoQuery){
+
+    //Hasta ahora el puntero en el archivo quedo justo en el espacio después de la instruccion. Entonces puedo seguir leyendo.
+    //lo primero que va a venir con el proximo read es el nombre del archivo que se va a crear/modificar
+
+    char* archivoAModif = NULL;
+    char* tag1 = NULL;
+
+
+    if(instruccion != END){ //Si la instruccion es END no lee xq va a leer cosas q no hay
+        archivoAModif = leerInfo(archivoQuery); 
+        tag1 = leerInfo(archivoQuery);
+    }
+
+    //Tener en cuenta que al entrar a este switch, en teoría ya estamos leyendo a partir de lo que venga despues de <NOMBRE>:<TAG>
+    switch (instruccion){
+        case CREATE:{
+            /* supongo que acá habria que meter todo en un paquete y mandarselo a storage con send() */
+            break;
+        }
+
+        case TRUNCATE:{
+            char* tamanio = leerInfo(archivoQuery); //llamo de nuevo a la funcion porque separa con " "
+
+            
+            /* code */
+            break;
+        }
+
+        case WRITE:{
+            /* code */
+            break;
+        }
+
+         case READ:{
+            /* code */
+            break;
+        }
+
+        case TAG:{
+            /* code */
+            break;
+        }
+
+        case COMMIT:{
+            /* code */
+            break;
+        }
+
+        case FLUSH:{
+            /* code */
+            break;
+        }
+
+        case DELETE:{
+            /* code */
+            break;
+        }
+
+        case END:{
+            /* code */
+            break;
+        }
+
+        default:{
+            printf("NO SE ENCONTRÓ LA INSTRUCCIÓN");
+            break;
+        }
+    }
+
+
+}
+
+char* leerInfo(FILE* archivoQuery){ //Lee las palabras hasta un ":" o " " (espacio vacio) o "\n" (fin de linea)
+    char* info = string_new();
+    char leido;
+    while (fread(&leido, sizeof(char), 1, archivoQuery) == 1){ //Lee letrita por letrita
+        if(leido == ':' || leido == ' ' || leido == '\n') break; //Despues de que termina la palabra termina de leer
+        else {
+            char aux[2]={leido, '\0'};
+            string_append(info, aux); //append no acepta un caracter asi que tengo que crear un vector aux y concatenarlo
+        }
+    }
+    return info;
+} //LIBERAR ""info"" EN ALGUN LADO (tantas veces como sea llamada la funcion)!!!!!!!!!!!!!!
+
+

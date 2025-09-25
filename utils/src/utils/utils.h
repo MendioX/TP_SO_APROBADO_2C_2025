@@ -92,6 +92,19 @@ typedef enum
     
 }RESPONSE;
 
+typedef enum
+{
+    CREATE,
+    TRUNCATE,
+    WRITE,
+    READ,
+    TAG,
+    COMMIT,
+    FLUSH,
+    DELETE,
+    END,
+}INSTRUCCION;
+
 struct MyStructureMessage {
     
     MESSAGE_CODE message_code;
