@@ -18,6 +18,8 @@ int main(int argc, char* argv[]) {
 
 	inicializar_log(&storage_log,"storage.log","STORAGE ");	
 
+	inicializar_archivos(); //Depende de Fresh_Start
+
     pthread_t server;
 
 	pthread_create(&server, NULL, hilo_server, NULL);
@@ -36,8 +38,6 @@ void * hilo_server (){
 
 
   	log_info(storage_log, "LOG INICIADO - SOTRAGE");
-
-  	
 	
 	fd_server = iniciar_servidor(PUERTO_ESCUCHA , storage_log,"Server levantado OK");
 	
@@ -62,5 +62,18 @@ void * hilo_server (){
 
 }
 
+
+void  inicializar_archivos(){
+/*
+	if(FRESH_START){
+  	log_info(storage_log, "SE INICIALIZAN ESTRUCTURAS - STORAGE");
+
+	crear_superbloque();
+	crear_bitmap();
+	crear_blocks_hash_index();
+	crear_physical_blocks();
+	crear_files();
+*/
+}
 
 

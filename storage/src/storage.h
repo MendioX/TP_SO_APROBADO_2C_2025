@@ -20,6 +20,6 @@ void iniciar_config();
 
 
 void* atender_peticiones(void* fd_cliente_conectado);
-
+void inicializar_archivos();
 
 #endif
