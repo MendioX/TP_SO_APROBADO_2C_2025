@@ -38,22 +38,23 @@ void *worker_main() {
 
     log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK");
 
+
+
     while (true)
     {
+        queryControl(PATH_SCRIPTS);
+
+        sleep(5);
     
     }
     
 }
 
 
-void queryControl(char* path,int pc){  //Paso el archivo de las query y el pc para buscar la instruccion
+void queryControl(char* path) {
     
-    //recibimos el pc para elegir el archivo query
-
-    char* nuevoPath=NULL;
-
-    int cod_op= recibir_operacion(fd_master);
-    
+     //int cod_op= recibir_operacion(fd_master);
+    /*
     switch (cod_op)
     {
     case MENSAJE:
@@ -62,83 +63,177 @@ void queryControl(char* path,int pc){  //Paso el archivo de las query y el pc pa
     case PAQUETE:
         struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-        log_info(worker_log,"PC RECIBIDO: %d", recibido->pc);        
+        int pc= recibido->pc;
+
+        log_info(worker_log,"PC RECIBIDO: %d", recibido->pc);      
+  
     default:
         break;
     }
+    */
     
-    sprintf(nuevoPath, path,"/%d",pc);
+    
+    int pc = 1;
+    char* pcString = string_itoa(pc);
+    char* nuevoPath = string_duplicate(path);
+    
 
-    FILE* f = fopen(nuevoPath, "r");  // Abrimos el archivo con el path nuevo 
+    string_append(&nuevoPath, "/");
+    string_append(&nuevoPath, pcString);
+    string_append(&nuevoPath, ".txt");
+    
+    FILE* f = fopen(nuevoPath, "r");
+    printf("%s\n", nuevoPath);
+    
     if (f == NULL) {
         perror("Error al abrir el archivo");
-        
-        //return 1;
+        free(nuevoPath);
+        free(pcString);
+        return;
     }
-
+    
+    printf("Archivo abierto exitosamente!\n");
+    fflush(stdout);
+    
     char buffer[256];
-
-
-    //Parseamos el archivo para interpretar las instrucciones de la query
+    
     while (fgets(buffer, sizeof(buffer), f)) {
-        // Eliminar salto de línea final
         buffer[strcspn(buffer, "\n")] = 0;
-
-        // Tokenizar
-        char *cmd = strtok(buffer, " "); // primer palabra
-        if (!cmd) continue; // línea vacía
-
+        
+        char *cmd = strtok(buffer, " ");
+        if (!cmd) continue;
+        
         if (strcmp(cmd, "CREATE") == 0) {
-            char *arg = strtok(NULL, " ");
-            printf("[CREATE] -> %s\n", arg);
+            char *arg = strtok(NULL, ":");
+            if (arg) {
+                strtok(arg, ":");
+                char* tag = strtok(NULL, ":");
+                if (tag) {
+                    printf("CREATE tag: %s\n", tag);
+                }
+            }
         }
         else if (strcmp(cmd, "TRUNCATE") == 0) {
-            char *arg1 = strtok(NULL, " ");
-            char *arg2 = strtok(NULL, " ");
-            printf("[TRUNCATE] -> %s %s\n", arg1, arg2);
-        }
+            char *tabla_completa = strtok(NULL, " ");
+            char *tam = strtok(NULL, " ");
+            
+            if (tabla_completa && tam) {
+                char *tabla_copia = string_duplicate(tabla_completa);
+                char *primera_parte = strtok(tabla_copia, ":");
+                char *tag = strtok(NULL, ":");
+                
+                if (tag) {
+                    int tamanio = atoi(tam);
+                    printf("TRUNCATE tag: %s, tamaño: %d\n", tag, tamanio);
+                }
+                
+                free(tabla_copia);
+            }
+        }  
         else if (strcmp(cmd, "WRITE") == 0) {
-            char *arg1 = strtok(NULL, " ");
-            char *arg2 = strtok(NULL, " ");
-            char *arg3 = strtok(NULL, " ");
-            printf("[WRITE] -> %s %s %s\n", arg1, arg2, arg3);
+            char *tabla = strtok(NULL, " ");
+            char *direccion = strtok(NULL, " ");
+            char *contenido = strtok(NULL, " ");
+            
+            if (tabla && direccion && contenido) {
+                char *tabla_copia = string_duplicate(tabla);
+                char *primera = strtok(tabla_copia, ":");
+                char *tag = strtok(NULL, ":");
+                
+                if (tag) {
+                    int dir = atoi(direccion);
+                    printf("WRITE tag: %s, dir: %d, contenido: %s\n", tag, dir, contenido);
+                }
+                
+                free(tabla_copia);
+            }
         }
         else if (strcmp(cmd, "FLUSH") == 0) {
-            char *arg = strtok(NULL, " ");
-            printf("[FLUSH] -> %s\n", arg);
+            char *arg = strtok(NULL, ":");
+            if (arg) {
+                strtok(arg, ":");
+                char* tag = strtok(NULL, ":");
+                if (tag) {
+                    printf("FLUSH tag: %s\n", tag);
+                }
+            }
         }
         else if (strcmp(cmd, "COMMIT") == 0) {
-            char *arg = strtok(NULL, " ");
-            printf("[COMMIT] -> %s\n", arg);
+            char *arg = strtok(NULL, ":");
+            if (arg) {
+                strtok(arg, ":");
+                char* tag = strtok(NULL, ":");
+                if (tag) {
+                    printf("COMMIT tag: %s\n", tag);
+                }
+            }
         }
         else if (strcmp(cmd, "READ") == 0) {
-            char *arg1 = strtok(NULL, " ");
-            char *arg2 = strtok(NULL, " ");
-            char *arg3 = strtok(NULL, " ");
-            printf("[READ] -> %s %s %s\n", arg1, arg2, arg3);
+            char *tabla = strtok(NULL, " ");
+            char *direccion = strtok(NULL, " ");
+            char *bytes = strtok(NULL, " ");
+            
+            if (tabla && direccion && bytes) {
+                char *tabla_copia = string_duplicate(tabla);
+                char *primera = strtok(tabla_copia, ":");
+                char *tag = strtok(NULL, ":");
+                
+                if (tag) {
+                    int dir = atoi(direccion);
+                    int nbytes = atoi(bytes);
+                    printf("READ tag: %s, dir: %d, bytes: %d\n", tag, dir, nbytes);
+                }
+                
+                free(tabla_copia);
+            }
         }
         else if (strcmp(cmd, "TAG") == 0) {
-            char *arg1 = strtok(NULL, " ");
-            char *arg2 = strtok(NULL, " ");
-            printf("[TAG] -> %s %s\n", arg1, arg2);
+            char *origen = strtok(NULL, " ");
+            char *destino = strtok(NULL, " ");
+            
+            if (origen && destino) {
+                char *origen_copia = string_duplicate(origen);
+                char *destino_copia = string_duplicate(destino);
+                
+                strtok(origen_copia, ":");
+                char *tag_origen = strtok(NULL, ":");
+                
+                strtok(destino_copia, ":");
+                char *tag_destino = strtok(NULL, ":");
+                
+                if (tag_origen && tag_destino) {
+                    printf("TAG origen: %s, destino: %s\n", tag_origen, tag_destino);
+                }
+                
+                free(origen_copia);
+                free(destino_copia);
+            }
         }
         else if (strcmp(cmd, "DELETE") == 0) {
-            char *arg = strtok(NULL, " ");
-            printf("[DELETE] -> %s\n", arg);
+            char *tabla = strtok(NULL, " ");
+            
+            if (tabla) {
+                char *tabla_copia = string_duplicate(tabla);
+                char *primera = strtok(tabla_copia, ":");
+                char *tag = strtok(NULL, ":");
+                
+                if (tag) {
+                    printf("DELETE tag: %s\n", tag);
+                }
+                
+                free(tabla_copia);
+            }
         }
         else if (strcmp(cmd, "END") == 0) {
             printf("[END]\n");
-            break; // terminamos
+            break;
         }
         else {
             printf("Comando desconocido: %s\n", cmd);
         }
     }
-
+    
     fclose(f);
-
-
-
-
-
+    free(nuevoPath);
+    free(pcString);
 }

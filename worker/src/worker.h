@@ -26,8 +26,7 @@ extern int fd_master, fd_storage;
 
 void iniciar_config();
 
-
 void * worker_main();
-void queryControl(char* path,int pc);
+void queryControl(char* path);
 
 #endif
