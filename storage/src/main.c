@@ -18,7 +18,7 @@ int main(int argc, char* argv[]) {
 
 	inicializar_log(&storage_log,"storage.log","STORAGE ");	
 
-	inicializar_archivos(); //Depende de Fresh_Start
+	inicializar_file_system(); //Depende de Fresh_Start
 
     pthread_t server;
 
@@ -63,8 +63,16 @@ void * hilo_server (){
 }
 
 
-void  inicializar_archivos(){
-/*
+void  inicializar_file_system(){
+
+	log_info(storage_log, "inicializando file system");
+	crear_paths();
+
+
+
+	/*
+
+
 	if(FRESH_START){
   	log_info(storage_log, "SE INICIALIZAN ESTRUCTURAS - STORAGE");
 
@@ -74,6 +82,39 @@ void  inicializar_archivos(){
 	crear_physical_blocks();
 	crear_files();
 */
+}
+
+
+void  crear_paths(){
+
+	log_info(storage_log, "creando paths");
+
+	if(FRESH_START){
+
+	verificar_dir(PUNTO_MONTAJE);
+
+	}
+
+}
+
+void verificar_dir(char* path){
+
+	if(!existe_dir(path))
+	{
+		printf("carpeta %s no encontrada, creando\n", path);
+		mkdir(path, 0777); //el 0777 significa control completo para crearlo
+
+	}
+	else
+	printf("carpeta %s encontrada\n", path);
+}
+
+bool existe_dir(const char* path){
+	struct stat st;
+	if (stat(path, &st) == 0 && S_ISDIR(st.st_mode))
+		return true;
+	else
+		return false;
 }
 
 
