@@ -30,7 +30,9 @@ void iniciar_config();
 void* atender_peticiones(void* fd_cliente_conectado);
 void inicializar_file_system();
 
-void  crear_paths();
+void crear_punto_de_montaje();
+void crear_physical_blocks_path();
+void crear_files_path();
 void verificar_dir(char* path);
 bool existe_dir(const char* path);
 

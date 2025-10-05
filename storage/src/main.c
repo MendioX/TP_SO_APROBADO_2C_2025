@@ -18,7 +18,7 @@ int main(int argc, char* argv[]) {
 
 	inicializar_log(&storage_log,"storage.log","STORAGE ");	
 
-	inicializar_file_system(); //Depende de Fresh_Start
+	inicializar_file_system(); 
 
     pthread_t server;
 
@@ -66,17 +66,14 @@ void * hilo_server (){
 void  inicializar_file_system(){
 
 	log_info(storage_log, "inicializando file system");
-	crear_paths();
-
+	crear_punto_de_montaje();
+	crear_physical_blocks_path();
+	crear_files_path();
+	crear_superbloque();
 
 
 	/*
 
-
-	if(FRESH_START){
-  	log_info(storage_log, "SE INICIALIZAN ESTRUCTURAS - STORAGE");
-
-	crear_superbloque();
 	crear_bitmap();
 	crear_blocks_hash_index();
 	crear_physical_blocks();
@@ -84,8 +81,7 @@ void  inicializar_file_system(){
 */
 }
 
-
-void  crear_paths(){
+void crear_punto_de_montaje(){
 
 	log_info(storage_log, "creando paths");
 
@@ -96,6 +92,36 @@ void  crear_paths(){
 	}
 
 }
+
+    void crear_physical_blocks_path()
+    {
+
+        log_info(storage_log, "creando physical blocks path");
+
+        if (FRESH_START)
+        {
+
+            char* physical_blocks_path = string_new();
+            string_append(&physical_blocks_path, PUNTO_MONTAJE);
+            string_append(&physical_blocks_path, "/physical_blocks/");
+            verificar_dir(physical_blocks_path);
+        }
+    }
+
+void crear_files_path(){
+
+	log_info(storage_log, "creando files path");
+
+	if(FRESH_START){
+
+	char* files_path = string_new();
+	string_append(&files_path, PUNTO_MONTAJE);
+	string_append(&files_path, "/files/");
+	verificar_dir(files_path);
+	}
+
+}
+
 
 void verificar_dir(char* path){
 
@@ -115,6 +141,15 @@ bool existe_dir(const char* path){
 		return true;
 	else
 		return false;
+}
+
+
+void crear_superbloque(){
+
+	log_info(storage_log, "creando superbloque");
+
+	
+
 }
 
 
