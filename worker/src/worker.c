@@ -112,6 +112,9 @@ void queryControl(char* path) {
             if (arg) {
                 strtok(arg, ":");
                 char* tag = strtok(NULL, ":");
+                
+                
+                
                 if (tag) {
                     printf("CREATE tag: %s\n", tag);
                 }

@@ -16,6 +16,7 @@ int main(int argc, char* argv[]) {
             identificar_modulo(argc, argv, &modulo_config,1);
 
             char * aux_id_worker;
+            
             identificar_modulo(argc, argv, &aux_id_worker,2);
 
             id_worker = atoi(aux_id_worker);

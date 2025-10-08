@@ -26,7 +26,6 @@
 
 
 typedef enum{
-
     CREATE,
     TRUNCATE,
     WRITE,
@@ -74,7 +73,6 @@ typedef enum
 
 typedef enum
 {   
-
     STORAGE,
     QUERY,
     MASTER,
@@ -102,15 +100,24 @@ typedef enum
     
 }RESPONSE;
 
+typedef struct 
+{
+    intrucciones instruc;
+    char* tag;
+    char* cotenido;
+    int direccion;
+    int tamanio;
+}comunicacionWorkerStorage;
+
 struct MyStructureMessage {
-    
+
     MESSAGE_CODE message_code;
     MODULE_NAME modulo_name;
     REQUEST request;
     RESPONSE response;
     char * text;
     int pc;
-
+    comunicacionWorkerStorage comunicacion;
 };
 
 int iniciar_servidor(char* puerto, t_log* un_log, char* msj_servidor);

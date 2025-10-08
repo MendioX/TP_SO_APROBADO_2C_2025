@@ -45,7 +45,7 @@ struct MyStructureMessage* recibir_struct(int socket_cliente) {
 void enviar_struct(struct MyStructureMessage* my_struct, int socket_cliente) {
     t_paquete* paquete = crear_paquete();
 
-    
+    //agregar_a_paquete(paquete, &(my_struct->instruc), sizeof(int));
 
     agregar_a_paquete(paquete, &(my_struct->message_code), sizeof(int));
 
