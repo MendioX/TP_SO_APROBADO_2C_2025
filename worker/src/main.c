@@ -26,10 +26,12 @@ int main(int argc, char* argv[]) {
             sprintf(nombre_log, "worker_%s.log", aux_id_worker);
             sprintf(nombre_modulo, "WORKER_%s ", aux_id_worker);
 
+            iniciar_config();
+
+
             inicializar_log( &worker_log , nombre_log, nombre_modulo);
 
 
-            iniciar_config();
 
             fd_master = crear_conexion(IP_MASTER , PUERTO_MASTER);
             fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);

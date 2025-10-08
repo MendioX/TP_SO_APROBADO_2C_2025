@@ -15,8 +15,12 @@ char *LOG_LEVEL = NULL;
 void iniciar_config()
 {
 
-    t_config *worker_config = config_create(string_from_format("configs/%s.cfg", modulo_config));
+    char* pathNuevo = string_from_format("../configs/%s.cfg", modulo_config);
 
+    printf("%s", pathNuevo);
+
+    t_config *worker_config = config_create(pathNuevo);
+    
     if (worker_config == NULL)
     {
         perror("Error al cargar el config");
