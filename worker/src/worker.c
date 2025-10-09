@@ -42,10 +42,44 @@ void *worker_main() {
     
     }
     
-<<<<<<< Updated upstream
-=======
+
 }
 
+void ejecutarFLUSH(archivomodificado* infoArchivo)
+{
+    /* code */
+
+    infoArchivo->modificado = false; //Ya se hizo el flush, a menos que vuelva a modificarse estará en false
+}
+
+int obtenerIndice(t_list* lista, char* file, char* tag)
+{
+    for (int i = 0; i < list_size(lista); i++){
+        archivomodificado* comparado = list_get(lista, i);
+        if (strcmp(comparado->file, file) == 0 && strcmp(comparado->tag, tag) == 0){
+            return i; // Encuentro la posición
+        }
+    }
+    return -1; // Si no se encontro
+}
+
+void agregarAModificar(t_list* lista, int indice){ //Cambiarle el nombre, no agrega a otra lista ni nada, solamente cambia el bool del que se debe modificar
+    archivomodificado* auxiliar;
+    auxiliar = list_get(lista, indice);
+    if(auxiliar != NULL) auxiliar->modificado = true;
+}
+
+void liberarlista(t_list* modificaciones_pendientes){
+    int tamaniolista = list_size(modificaciones_pendientes), i;
+    archivomodificado* aux;
+    for(i=0; i<tamaniolista; i++){
+        aux = list_get(modificaciones_pendientes, i);
+        free(aux->file);
+        free(aux->tag);
+        free(aux);
+                
+    }
+}
 
 void queryControl(char* path) {
     
@@ -68,15 +102,16 @@ void queryControl(char* path) {
     }
     */
     
-    
     int pc = 1;
     char* pcString = string_itoa(pc);
     char* nuevoPath = string_duplicate(path);
     
-
     string_append(&nuevoPath, "/");
     string_append(&nuevoPath, pcString);
     string_append(&nuevoPath, ".txt");
+
+    t_list* modificaciones_pendientes = list_create(); //Lista para ir agregando los archivos q se modificaron y los que no (Cuando termina la query hay que hacer flush de todo a lo q no se le hizo)
+    int indice = 0; //Necesario para obtener el indice del archivo modificado en la lista
     
     FILE* f = fopen(nuevoPath, "r");
     printf("%s\n", nuevoPath);
@@ -97,6 +132,9 @@ void queryControl(char* path) {
     //El paquete siempre va a contener primero el nombre de la operación para que storage sepa qué esperar.
     //si es write o read solamente llegara un int con el tamaño solicitado, si es tag llegara file y tag origen
     //Además, la informacion se envía en exactamente el mismo orden que el documento de ejemplo
+
+    t_paquete* infoAMaster = crear_paquete();
+    archivomodificado* archivoAux; //Necesario para pasar informacion a las funciones
 
     while (fgets(buffer, sizeof(buffer), f)) {
         buffer[strcspn(buffer, "\n")] = 0;
@@ -119,6 +157,17 @@ void queryControl(char* path) {
 
                     agregar_a_paquete(paqInstrucciones, arg, strlen(arg)+1);
                     agregar_a_paquete(paqInstrucciones, tag, strlen(tag)+1);
+
+
+
+                    archivomodificado* nuevo = malloc(sizeof(archivomodificado));
+
+                    nuevo->file = string_duplicate(arg); //Duplico porque cuando cambie el arg se va a perder info
+                    nuevo->tag = string_duplicate(tag);
+                    nuevo->modificado = false; //Por defecto es false porque no modifico un archivo, lo creó
+
+                    list_add(modificaciones_pendientes, nuevo);
+
                 }
 
             }
@@ -141,6 +190,11 @@ void queryControl(char* path) {
                     agregar_a_paquete(paqInstrucciones, primera_parte, strlen(primera_parte)+1);
                     agregar_a_paquete(paqInstrucciones, tag, strlen(tag)+1);
                     agregar_a_paquete(paqInstrucciones, &tamanio, sizeof(int));
+
+                    //Esta funcion modifica el archivo, asi que tengo que cambiar el bool
+                    indice = obtenerIndice(modificaciones_pendientes, primera_parte, tag);
+                    agregarAModificar(modificaciones_pendientes, indice); 
+
                 }
                 
                 free(tabla_copia);
@@ -168,6 +222,8 @@ void queryControl(char* path) {
                     }
                     */
                     
+                    indice = obtenerIndice(modificaciones_pendientes, primera, tag);
+                    agregarAModificar(modificaciones_pendientes, indice); 
                 }
                 
                 free(tabla_copia);
@@ -181,9 +237,11 @@ void queryControl(char* path) {
                 if (tag) {
                     printf("FLUSH tag: %s\n", tag);
 
-                    //AGREGAR A PAQUETE
-                    agregar_a_paquete(paqInstrucciones, arg, strlen(arg)+1);
-                    agregar_a_paquete(paqInstrucciones, tag, strlen(tag)+1);
+                    indice = obtenerIndice(modificaciones_pendientes, arg, tag);
+                    archivoAux = list_get(modificaciones_pendientes, indice);
+                    ejecutarFLUSH(archivoAux);
+
+                    //no le manda nada a storage
                 }
 
             }
@@ -196,7 +254,12 @@ void queryControl(char* path) {
                 if (tag) {
                     printf("COMMIT tag: %s\n", tag);
 
-                    //AGREGAR A PAQUETE
+                    //Antes de un commit debe hacerse un flush por consigna
+                    indice = obtenerIndice(modificaciones_pendientes, arg, tag);
+                    archivoAux = list_get(modificaciones_pendientes, indice);
+                    ejecutarFLUSH(archivoAux);
+
+                    //agrego a paquete
                     agregar_a_paquete(paqInstrucciones, arg, strlen(arg)+1);
                     agregar_a_paquete(paqInstrucciones, tag, strlen(tag)+1);
                 }
@@ -230,9 +293,11 @@ void queryControl(char* path) {
                     }
                     
                     esta instrucción le envía info a master y a storage. Asi que no van en el mismo paquete*/
+
+                    //agregar_a_paquete(infoAMaster, info, strlen(info)+1 )
                 }
                 
-                //Falta que le envie la info a master
+
                 
                 free(tabla_copia);
             }
@@ -284,6 +349,18 @@ void queryControl(char* path) {
         }
         else if (strcmp(cmd, "END") == 0) {
             printf("[END]\n");
+
+            //Termina el archivoQuery, hay que hacer flush de todo lo que tenga modificado = true
+
+            int tamaniolista = list_size(modificaciones_pendientes), i;
+
+            for(i=0; i<tamaniolista; i++){
+                archivoAux = list_get(modificaciones_pendientes, i);
+                if(archivoAux->modificado == true){
+                 ejecutarFLUSH(archivoAux);
+                }
+            }
+
             break;
         }
         else {
@@ -293,10 +370,15 @@ void queryControl(char* path) {
 
     serializar_paquete(paqInstrucciones);
     enviar_paquete(paqInstrucciones, fd_storage);
+
+    serializar_paquete(infoAMaster);
+    enviar_paquete(infoAMaster, fd_master);
     
     fclose(f);
     free(nuevoPath);
     free(pcString);
     eliminar_paquete(paqInstrucciones);
->>>>>>> Stashed changes
+    eliminar_paquete(infoAMaster);
+    liberarlista(modificaciones_pendientes); //Libera todos los archivosmodificados que hicieron malloc
+    list_destroy(modificaciones_pendientes);
 }
