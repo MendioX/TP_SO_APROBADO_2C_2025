@@ -381,4 +381,5 @@ void queryControl(char* path) {
     eliminar_paquete(infoAMaster);
     liberarlista(modificaciones_pendientes); //Libera todos los archivosmodificados que hicieron malloc
     list_destroy(modificaciones_pendientes);
+    free(MEMORIA->Memoria);
 }

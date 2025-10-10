@@ -48,8 +48,9 @@ int main(int argc, char* argv[]) {
             msg.text = "SOY UN WORKER";
     
             // request
-    
             enviar_struct(&msg,fd_master);
+
+            //Cuando hacen handshake con storage debe recibir un tamaño de página que va a utilizar la memoria interna.
             enviar_struct(&msg,fd_storage);
     
 
