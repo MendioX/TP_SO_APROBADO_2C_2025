@@ -39,6 +39,37 @@ void *worker_main() {
     while (true)
     {
         /* code */
+
+
+    int cod_op= recibir_operacion(fd_master);
+
+    switch (cod_op)
+    {
+    case MENSAJE:
+        printf("Mensaje");
+        break;
+    case PAQUETE:
+        struct MyStructureMessage* recibido = recibir_struct(fd_master);
+
+        // int pc= recibido->pc;
+
+        if (recibido->modulo_name == MASTER)
+        {
+            /* code */
+            log_info(worker_log,"PC RECIBIDO: %d", recibido->query_name);   
+            queryControl(recibido->query_name); 
+
+        }
+        
+            
+
+
+
+
+    default:
+        break;
+    }
+
     
     }
     
@@ -83,24 +114,24 @@ void liberarlista(t_list* modificaciones_pendientes){
 
 void queryControl(char* path) {
     
-     //int cod_op= recibir_operacion(fd_master);
-    /*
-    switch (cod_op)
-    {
-    case MENSAJE:
-        printf("Mensaje");
-        break;
-    case PAQUETE:
-        struct MyStructureMessage* recibido = recibir_struct(fd_master);
+    //     int cod_op= recibir_operacion(fd_master);
 
-        int pc= recibido->pc;
+    // switch (cod_op)
+    // {
+    // case MENSAJE:
+    //     printf("Mensaje");
+    //     break;
+    // case PAQUETE:
+    //     struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-        log_info(worker_log,"PC RECIBIDO: %d", recibido->pc);      
-  
-    default:
-        break;
-    }
-    */
+    //     int pc= recibido->pc;
+
+    //     log_info(worker_log,"PC RECIBIDO: %d", recibido->pc);      
+
+    // default:
+    //     break;
+    // }
+
     
     int pc = 1;
     char* pcString = string_itoa(pc);
@@ -382,4 +413,23 @@ void queryControl(char* path) {
     liberarlista(modificaciones_pendientes); //Libera todos los archivosmodificados que hicieron malloc
     list_destroy(modificaciones_pendientes);
     free(MEMORIA->Memoria);
+}
+
+
+
+//Defini unos structs en el worker.h para la memoria
+//Capaz conviene o armar una lista con cada file:tag para saber cantidad de paginas o directamente agregarlo al struct
+
+void inicializarMemoriaInterna (){
+    MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
+
+    //Cuando crea la conexión con storage recibe el tamaño de página.
+    //MEMORIA->tamanioPagina = *info*
+
+    t_list* listaPaginas = list_create();
+
+
+
+
+    
 }

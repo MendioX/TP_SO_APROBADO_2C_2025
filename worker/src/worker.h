@@ -58,4 +58,6 @@ typedef struct {
 
 extern memoriaInterna* MEMORIA; //Se podía definir asi o usando "static"
 
+void inicializarMemoriaInterna ();
+
 #endif

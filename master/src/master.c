@@ -273,8 +273,8 @@ void enviar_query_a_worker(int fd_worker, query* q_element_exec){
 		msg->request = INIT_QUERY;
 		msg->response = OK;
 		msg->text = "Dispatch de Query";
-		msg->query_name = strdup(q_element_exec->archivo_query);
-		msg->query_prioridad = q_element_exec->prioridad;
+		msg->query_name = strdup(q_element_exec->archivo_query); // aca va el path de la query
+		// msg->query_prioridad = q_element_exec->prioridad;
 
 		// request
 
