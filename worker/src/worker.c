@@ -41,34 +41,34 @@ void *worker_main() {
         /* code */
 
 
-    int cod_op= recibir_operacion(fd_master);
+        int cod_op= recibir_operacion(fd_master);
 
-    switch (cod_op)
-    {
-    case MENSAJE:
-        printf("Mensaje");
-        break;
-    case PAQUETE:
-        struct MyStructureMessage* recibido = recibir_struct(fd_master);
-
-        // int pc= recibido->pc;
-
-        if (recibido->modulo_name == MASTER)
+        switch (cod_op)
         {
-            /* code */
-            log_info(worker_log,"PC RECIBIDO: %d", recibido->query_name);   
-            queryControl(recibido->query_name); 
+        case MENSAJE:
+            printf("Mensaje");
+            break;
+        case PAQUETE:
+            struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-        }
+            // int pc= recibido->pc;
+
+            if (recibido->modulo_name == MASTER)
+            {
+                /* code */
+                log_info(worker_log,"PC RECIBIDO: %s", recibido->query_name);   
+                queryControl(recibido->query_name); 
+
+            }
         
             
 
 
 
 
-    default:
-        break;
-    }
+        default:
+            break;
+        }
 
     
     }
@@ -76,11 +76,11 @@ void *worker_main() {
 
 }
 
-void ejecutarFLUSH(archivomodificado* infoArchivo)
+void ejecutarFLUSH()
 {
     /* code */
 
-    infoArchivo->modificado = false; //Ya se hizo el flush, a menos que vuelva a modificarse estará en false
+    //infoArchivo->modificado = false; //Ya se hizo el flush, a menos que vuelva a modificarse estará en false
 }
 
 int obtenerIndice(t_list* lista, char* file, char* tag)
@@ -112,37 +112,26 @@ void liberarlista(t_list* modificaciones_pendientes){
     }
 }
 
-void queryControl(char* path) {
-    
-    //     int cod_op= recibir_operacion(fd_master);
 
-    // switch (cod_op)
-    // {
-    // case MENSAJE:
-    //     printf("Mensaje");
-    //     break;
-    // case PAQUETE:
-    //     struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-    //     int pc= recibido->pc;
 
-    //     log_info(worker_log,"PC RECIBIDO: %d", recibido->pc);      
-
-    // default:
-    //     break;
-    // }
+void queryControl(char* nombreQuery){ 
 
     
-    int pc = 1;
+    /*NO LO PUDE HACER FUNCIONAR CON ESTO
+    int pc = 1; 
     char* pcString = string_itoa(pc);
     char* nuevoPath = string_duplicate(path);
-    
+    // path + ruta
     string_append(&nuevoPath, "/");
     string_append(&nuevoPath, pcString);
-    string_append(&nuevoPath, ".txt");
+    string_append(&nuevoPath, ".ins");*/
 
-    t_list* modificaciones_pendientes = list_create(); //Lista para ir agregando los archivos q se modificaron y los que no (Cuando termina la query hay que hacer flush de todo a lo q no se le hizo)
-    int indice = 0; //Necesario para obtener el indice del archivo modificado en la lista
+    int pc = 1;
+    char* pcString = string_itoa(pc);
+    char* nuevoPath = string_duplicate(PATH_SCRIPTS);
+    string_append(&nuevoPath, "/");
+    string_append(&nuevoPath, nombreQuery);
     
     FILE* f = fopen(nuevoPath, "r");
     printf("%s\n", nuevoPath);
@@ -159,6 +148,16 @@ void queryControl(char* path) {
     
     char buffer[256];
 
+    t_list* modificaciones_pendientes = list_create(); //Lista para ir agregando los archivos q se modificaron y los que no (Cuando termina la query hay que hacer flush de todo a lo q no se le hizo)
+    int indice = 0; //Necesario para obtener el indice del archivo modificado en la lista
+
+    struct MyStructureMessage* msg = crear_mensaje();
+        // request de worker a sotrage
+	msg->modulo_name = WORKER;
+	msg->response = OK;
+	msg->query_name = "FILE"; //Lo voy a usar en vez de como query_name como file_name
+	msg->INFOWorkerStorage.tag = "TAG";
+
     t_paquete* paqInstrucciones = crear_paquete();
     //El paquete siempre va a contener primero el nombre de la operación para que storage sepa qué esperar.
     //si es write o read solamente llegara un int con el tamaño solicitado, si es tag llegara file y tag origen
@@ -171,9 +170,7 @@ void queryControl(char* path) {
         buffer[strcspn(buffer, "\n")] = 0;
         
         char *cmd = strtok(buffer, " ");
-        if (!cmd) continue; //continue manda al final del while (Si no encuentra comando, lee la linea siguiente)
-
-        agregar_a_paquete(paqInstrucciones, cmd, strlen(cmd)+1); //Aca no se si para llamar a la funcion le tengo q agregar el valor centinela o no
+        if (!cmd) continue; //continue manda al final del while (Si no encuentra comando, lee la linea siguiente del archivoQuery)
         
         if (strcmp(cmd, "CREATE") == 0) {
             char *arg = strtok(NULL, ":"); //Las llamadas posteriores de strtok usan NULL porque es como fread, guarda donde quedó cuando terminó
@@ -184,20 +181,14 @@ void queryControl(char* path) {
                 
                 
                 if (tag) {
+
                     printf("CREATE tag: %s\n", tag);
 
-                    agregar_a_paquete(paqInstrucciones, arg, strlen(arg)+1);
-                    agregar_a_paquete(paqInstrucciones, tag, strlen(tag)+1);
+                    msg->INFOWorkerStorage.instruccion = CREATE;
+                    msg->query_name = arg;
+                    msg->INFOWorkerStorage.tag = tag;
 
-
-
-                    archivomodificado* nuevo = malloc(sizeof(archivomodificado));
-
-                    nuevo->file = string_duplicate(arg); //Duplico porque cuando cambie el arg se va a perder info
-                    nuevo->tag = string_duplicate(tag);
-                    nuevo->modificado = false; //Por defecto es false porque no modifico un archivo, lo creó
-
-                    list_add(modificaciones_pendientes, nuevo);
+                    enviar_struct(msg, fd_storage);
 
                 }
 
@@ -216,15 +207,12 @@ void queryControl(char* path) {
                     int tamanio = atoi(tam);
                     printf("TRUNCATE tag: %s, tamaño: %d\n", tag, tamanio);
 
-                    //AGREGAR A PAQUETE (agrego los n° como int, si storage necesita recibirlo como string => agregarlo fuera del if(tag))
+                    msg->INFOWorkerStorage.instruccion = TRUNCATE;
+                    msg->query_name = primera_parte;
+                    msg->INFOWorkerStorage.tag = tag;
+                    msg->INFOWorkerStorage.tamanio = tamanio;
 
-                    agregar_a_paquete(paqInstrucciones, primera_parte, strlen(primera_parte)+1);
-                    agregar_a_paquete(paqInstrucciones, tag, strlen(tag)+1);
-                    agregar_a_paquete(paqInstrucciones, &tamanio, sizeof(int));
-
-                    //Esta funcion modifica el archivo, asi que tengo que cambiar el bool
-                    indice = obtenerIndice(modificaciones_pendientes, primera_parte, tag);
-                    agregarAModificar(modificaciones_pendientes, indice); 
+                    enviar_struct(msg, fd_storage);     
 
                 }
                 
@@ -245,16 +233,23 @@ void queryControl(char* path) {
                     int dir = atoi(direccion);
                     printf("WRITE tag: %s, dir: %d, contenido: %s\n", tag, dir, contenido);
 
-                    //agregar a paquete si no alcanzaron las paginas
+                    msg->INFOWorkerStorage.instruccion = WRITE;
+                    msg->query_name = primera;
+                    msg->INFOWorkerStorage.tag = tag;
+                    msg->INFOWorkerStorage.direccion = dir;
+                    msg->INFOWorkerStorage.contenido = contenido;
+                    //solamente debe mandar mensaje si no alcanzaron las paginas
                     /*
                     if(pDisponibles < nbytes){
-                        int necesarios = nbytes - disponibles;
-                        agregar_a_paquete(paqInstrucciones, &necesarios, sizeof(int));
+                        int tamanio = nbytes - disponibles;
+                        msg->INFOWorkerStorage.tamanio = tamanio
+                        enviar_struct(msg, fd_storage);
+
+                        //Ahora debe esperar a que le llegue esa memoria de storage
+
+                        recibir_operacion(fd_storage)
                     }
                     */
-                    
-                    indice = obtenerIndice(modificaciones_pendientes, primera, tag);
-                    agregarAModificar(modificaciones_pendientes, indice); 
                 }
                 
                 free(tabla_copia);
@@ -268,11 +263,13 @@ void queryControl(char* path) {
                 if (tag) {
                     printf("FLUSH tag: %s\n", tag);
 
-                    indice = obtenerIndice(modificaciones_pendientes, arg, tag);
-                    archivoAux = list_get(modificaciones_pendientes, indice);
-                    ejecutarFLUSH(archivoAux);
+                    msg->INFOWorkerStorage.instruccion = FLUSH;
+                    msg->query_name = arg;
+                    msg->INFOWorkerStorage.tag = tag;
 
-                    //no le manda nada a storage
+                    ejecutarFLUSH();
+
+                    //no le manda nada a storage pero cambie el msg por si sirve para otra cosa
                 }
 
             }
@@ -286,13 +283,14 @@ void queryControl(char* path) {
                     printf("COMMIT tag: %s\n", tag);
 
                     //Antes de un commit debe hacerse un flush por consigna
-                    indice = obtenerIndice(modificaciones_pendientes, arg, tag);
-                    archivoAux = list_get(modificaciones_pendientes, indice);
-                    ejecutarFLUSH(archivoAux);
+                    
+                    ejecutarFLUSH();
 
-                    //agrego a paquete
-                    agregar_a_paquete(paqInstrucciones, arg, strlen(arg)+1);
-                    agregar_a_paquete(paqInstrucciones, tag, strlen(tag)+1);
+                    //agrego al mensaje la info
+                    msg->INFOWorkerStorage.instruccion = COMMIT;
+                    msg->query_name = arg;
+                    msg->INFOWorkerStorage.tag = tag;
+                    enviar_struct(msg, fd_storage);
                 }
 
             }
@@ -312,20 +310,30 @@ void queryControl(char* path) {
                     int nbytes = atoi(bytes);
                     printf("READ tag: %s, dir: %d, bytes: %d\n", tag, dir, nbytes);
 
+
+                    msg->INFOWorkerStorage.instruccion = READ;
+                    msg->query_name = primera;
+                    msg->INFOWorkerStorage.tag = tag;
+                    msg->INFOWorkerStorage.direccion = dir;
+                    msg->INFOWorkerStorage.tamanio = nbytes;
                     
 
-
-                    //agregar a paquete si no alcanzaron las paginas
                     /*
+                    //mandarle mensaje al worker si no alcanzaron las paginas:
 
                     if(pDisponibles < nbytes){
-                        int necesarios = nbytes - disponibles;
-                        agregar_a_paquete(paqInstrucciones, &necesarios, sizeof(int));
-                    }
-                    
-                    esta instrucción le envía info a master y a storage. Asi que no van en el mismo paquete*/
+                        int tamanio = nbytes - disponibles;
+                        msg->INFOWorkerStorage.tamanio = tamanio
+                        enviar_struct(msg, fd_storage);
 
-                    //agregar_a_paquete(infoAMaster, info, strlen(info)+1 )
+                        //Ahora debe esperar a que le llegue esa memoria de storage
+
+                        recibir_operacion(fd_storage)
+                    }
+                    */
+
+                    //esta instrucción le envía info a master y a storage. Falta el storage
+                    
                 }
                 
 
@@ -350,9 +358,12 @@ void queryControl(char* path) {
                 if (tag_origen && tag_destino) {
                     printf("TAG origen: %s, destino: %s\n", tag_origen, tag_destino);
 
-                    //agrego solo file y tag origen
-                    agregar_a_paquete(paqInstrucciones, file_origen, strlen(file_origen)+1);
-                    agregar_a_paquete(paqInstrucciones, tag_origen, strlen(tag_origen)+1);
+                    //mando al storage solo file y tag origen
+                    msg->INFOWorkerStorage.instruccion = TAG;
+                    msg->query_name = file_origen;
+                    msg->INFOWorkerStorage.tag = tag_origen;
+                    enviar_struct(msg, fd_storage);
+                    
                 }
                 
                 free(origen_copia);
@@ -370,9 +381,11 @@ void queryControl(char* path) {
                 if (tag) {
                     printf("DELETE tag: %s\n", tag);
 
-                    //agrego al paquete el file y tag
-                    agregar_a_paquete(paqInstrucciones, primera, strlen(primera)+1);
-                    agregar_a_paquete(paqInstrucciones, tag, strlen(tag)+1);
+                    //agrego al msg el file y tag para que storage lo borre
+                    msg->INFOWorkerStorage.instruccion = DELETE;
+                    msg->query_name = primera;
+                    msg->INFOWorkerStorage.tag = tag;
+                    enviar_struct(msg, fd_storage);
                 }
                 
                 free(tabla_copia);
@@ -385,10 +398,13 @@ void queryControl(char* path) {
 
             int tamaniolista = list_size(modificaciones_pendientes), i;
 
+            msg->INFOWorkerStorage.instruccion = END;
+            msg->request = END_QUERY;
+
             for(i=0; i<tamaniolista; i++){
                 archivoAux = list_get(modificaciones_pendientes, i);
                 if(archivoAux->modificado == true){
-                 ejecutarFLUSH(archivoAux);
+                 ejecutarFLUSH();
                 }
             }
 
@@ -399,20 +415,12 @@ void queryControl(char* path) {
         }
     }
 
-    serializar_paquete(paqInstrucciones);
-    enviar_paquete(paqInstrucciones, fd_storage);
-
-    serializar_paquete(infoAMaster);
-    enviar_paquete(infoAMaster, fd_master);
-    
     fclose(f);
     free(nuevoPath);
     free(pcString);
-    eliminar_paquete(paqInstrucciones);
-    eliminar_paquete(infoAMaster);
     liberarlista(modificaciones_pendientes); //Libera todos los archivosmodificados que hicieron malloc
     list_destroy(modificaciones_pendientes);
-    free(MEMORIA->Memoria);
+    //free(MEMORIA->Memoria);
 }
 
 
@@ -420,7 +428,7 @@ void queryControl(char* path) {
 //Defini unos structs en el worker.h para la memoria
 //Capaz conviene o armar una lista con cada file:tag para saber cantidad de paginas o directamente agregarlo al struct
 
-void inicializarMemoriaInterna (){
+/*void inicializarMemoriaInterna (){
     MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
 
     //Cuando crea la conexión con storage recibe el tamaño de página.
@@ -428,8 +436,5 @@ void inicializarMemoriaInterna (){
 
     t_list* listaPaginas = list_create();
 
-
-
-
-    
-}
+        
+}*/

@@ -40,7 +40,31 @@ struct MyStructureMessage* recibir_struct(int socket_cliente) {
     my_struct->query_name = malloc(*query_name_len);
     memcpy(my_struct->query_name, list_remove(valores, 0), *query_name_len);
             
-     // Libera los elementos restantes de la lista
+    
+    //AGREGADO EL "comunicacionMasterWorker"---------------------------------------------------------------------------
+       
+        message_len = list_remove(valores, 0);
+        my_struct->INFOWorkerStorage.instruccion = *message_len;
+
+        message_len = list_remove(valores, 0);
+        my_struct->INFOWorkerStorage.direccion = *message_len;
+
+        message_len = list_remove(valores, 0);
+        my_struct->INFOWorkerStorage.tamanio = *message_len;
+
+        //Extrae `tag` de la lista
+        int* tag_len = list_remove(valores, 0);
+        my_struct->INFOWorkerStorage.tag = malloc(*tag_len);
+        memcpy(my_struct->INFOWorkerStorage.tag, list_remove(valores, 0), *tag_len);
+
+        //Extrae `contenido` de la lista
+        int* cont_len = list_remove(valores, 0);
+        my_struct->INFOWorkerStorage.contenido = malloc(*cont_len);
+        memcpy(my_struct->INFOWorkerStorage.contenido, list_remove(valores, 0), *cont_len);
+
+    //FIN DE "comunicacionMasterWorker"---------------------------------------------------------------------------------
+           
+    // Libera los elementos restantes de la lista
     list_destroy_and_destroy_elements(valores, free);
 
     return my_struct;
@@ -76,6 +100,27 @@ void enviar_struct(struct MyStructureMessage* my_struct, int socket_cliente) {
     agregar_a_paquete(paquete, &query_name_len, sizeof(int));         // Enviar longitud de `query_name`
     agregar_a_paquete(paquete, my_struct->query_name, query_name_len);      // Enviar `query_name`
 
+
+
+    //AGREGADO EL "comunicacionMasterWorker"---------------------------------------------------------------------------
+
+        agregar_a_paquete(paquete, &(my_struct->INFOWorkerStorage.instruccion), sizeof(int));
+
+        agregar_a_paquete(paquete, &(my_struct->INFOWorkerStorage.direccion), sizeof(int));
+
+        agregar_a_paquete(paquete, &(my_struct->INFOWorkerStorage.tamanio), sizeof(int));
+
+        // Agrega 'tag' al paquete
+        int tag_len = strlen(my_struct->INFOWorkerStorage.tag) +1;
+        agregar_a_paquete(paquete, &tag_len, sizeof(int));         // Enviar longitud de `tag`
+        agregar_a_paquete(paquete, my_struct->INFOWorkerStorage.tag, tag_len);      // Enviar `tag`
+
+        // Agrega 'contenido' al paquete
+        int cont_len = strlen(my_struct->INFOWorkerStorage.contenido) +1;
+        agregar_a_paquete(paquete, &cont_len, sizeof(int));         // Enviar longitud de `contenido`
+        agregar_a_paquete(paquete, my_struct->INFOWorkerStorage.contenido, cont_len);      // Enviar `contenido`
+
+    //FIN DE "comunicacionMasterWorker"---------------------------------------------------------------------------------
 
     // Envía el paquete completo
     enviar_paquete(paquete, socket_cliente);
@@ -389,5 +434,10 @@ struct MyStructureMessage* crear_mensaje() {
     msg->text = "";
     msg->query_name = "";
 
+    msg->INFOWorkerStorage.instruccion = 0;
+    msg->INFOWorkerStorage.direccion = 0;
+    msg->INFOWorkerStorage.tamanio = 0;
+    msg->INFOWorkerStorage.tag = "";
+    msg->INFOWorkerStorage.contenido = "";
     return msg;
 }

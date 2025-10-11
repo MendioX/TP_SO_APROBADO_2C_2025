@@ -106,6 +106,15 @@ typedef enum
     
 }RESPONSE;
 
+typedef struct 
+{
+    INSTRUCCION instruccion;
+    int direccion;
+    int tamanio;
+    char* tag;
+    char* contenido;
+
+}comunicacionWorkerStorage;
 struct MyStructureMessage {
     
     MESSAGE_CODE message_code;
@@ -116,6 +125,7 @@ struct MyStructureMessage {
     int query_id;
     char * text;
     char * query_name;
+    comunicacionWorkerStorage INFOWorkerStorage;
     
 
 };

@@ -58,6 +58,7 @@ void * hilo_query(){
 		// request
 
 		enviar_struct(msg,fd_sv_master);
+		log_info(query_log, "## Solicitud de ejecución de Query: %s, prioridad: %d", archivo_query, prioridad);
 
 	
 
@@ -93,7 +94,7 @@ void * hilo_query(){
 			{
 				
 				close(fd_sv_master);
-				log_info(query_log, "FINALIZANDO CONSULTA - MATO HILO");
+				log_info(query_log, "## Query Finalizada - END");
 				return NULL;
 			}
 		

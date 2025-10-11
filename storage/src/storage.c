@@ -53,12 +53,15 @@ void* atender_peticiones(void* fd_cliente_conectado){
 
 			 log_info(storage_log, 
 			
-				"%d\n%d\n%d\n%d\n%s\n", 
+				"%d\n%d\n%d\n%d\n%s\n%d\n%s\n%s", 
 					msg_recibido->message_code,
 					msg_recibido->modulo_name,
 					msg_recibido->request,
 					msg_recibido->response,
-					msg_recibido->text
+					msg_recibido->text,
+					msg_recibido->INFOWorkerStorage.instruccion, //En el ejemplo lcomo solo hacer un recv (creo) le llega solo CREATE (con enum = 0) y la info de ese create (dos strings)
+					msg_recibido->query_name, //Lo estoy usando para el nombre del file
+					msg_recibido->INFOWorkerStorage.tag
 			);
 
 			if (msg_recibido->request == END_QUERY)
