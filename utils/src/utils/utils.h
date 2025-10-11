@@ -78,6 +78,7 @@ typedef enum
     INIT_QUERY,
     RUN_QUERY,
     END_QUERY,
+    RTA_STORAGE
     
     
 }REQUEST;
