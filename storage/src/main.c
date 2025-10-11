@@ -9,10 +9,11 @@ char* archivo_config = NULL;
 
 void* hilo_server();
 
-t_config* config_server;
 t_config* superbloque;
-t_bitarray* bit_map;
+//t_bitarray* bit_map;
 t_config* block_hash_index;
+
+
 
 bool existe_dir(const char* path){
 	struct stat st;
@@ -126,88 +127,76 @@ t_config* iniciar_config(void)
 	return nuevo_config;
 }
 
-void* hilo_server(){
+void* hilo_server()
+{
 
-	log_info(logger, "LOG INICIADO - STORAGE");
+	log_info(storage_log, "LOG INICIADO - STORAGE");
 
-	char* puerto_escucha = config_get_string_value(config_server,"PUERTO_ESCUCHA");
+	fd_server = iniciar_servidor(PUERTO_ESCUCHA, storage_log, "Server levantado OK" );
+
+	log_info(storage_log, "SERVIDOR - multi-hilo iniciado");
+
+	while (true)
+	{
+		int fd_cliente_conectado = esperar_cliente(fd_server, storage_log, "Storage");
 	
-	fd_server = iniciar_servidor(puerto_escucha, logger, "Server levantado OK" );
-
-	log_info(logger, "SERVIDOR - multi-hilo iniciado");
 
 	//Reservar memoria para el fd
 	int* fd_ptr = malloc(sizeof(int));
 	*fd_ptr = fd_cliente_conectado;
 
-	//free(fd_cliente_conectado);
+	free(fd_cliente_conectado);
 
 	pthread_t thread_id_server;
 	pthread_create(&thread_id_server, NULL, atender_peticiones, fd_ptr);
 	pthread_detach(thread_id_server);
+	}
 }
 
+void* atender_peticiones(void* fd_cliente_conectado)
+{
 
-void* atender_peticiones(void* fd_cliente_conectado){
-
-char* valor = "Rock & Roll";
-
-log_info(logger, "HILO DE ATENCION DE PETICIONES");
+log_info(storage_log, "HILO DE ATENCION DE PETICIONES");
 
 int fd_cliente = *((int*) fd_cliente_conectado);
+
 free(fd_cliente_conectado);
 
-while(true){
-	int cod_op = recibir_operacion(fd_cliente);
+while(true)
+	{
+		int cod_op = recibir_operacion(fd_cliente);
+		switch (cod_op){
+		
+		case MENSAJE:
+			printf("Mensaje");
+			break;
+		case PAQUETE:
+			struct MyStructureMessage* recibido = recibir_struct(fd_cliente);
 
-switch (cod_op){
-	CASE AAAA: /// Creación de file
-		log_info(logger, "Peticion de Creación de file");
-		//enviar_mensaje(valor, fd_cliente);
-		break;
-	CASE AAAA:  /// Truncado de archivo
-		log_info(logger, "Peticion de Truncado de archivo");
-		//enviar_mensaje(valor, fd_cliente);
-		break;
-	CASE AAAA:  /// Tag de File
-		log_info(logger, "Peticion de Tag de File");
-		//enviar_mensaje(valor, fd_cliente);
-		break;
-	CASE AAAA: /// Commit de un Tag
-		log_info(logger, "Peticion de Commit de un Tag");
-		//enviar_mensaje(valor, fd_cliente);
-		break;
-	CASE AAAA: /// Escritura de Bloque
-		log_info(logger, "Peticion de Escritura de Bloque");
-		//enviar_mensaje(valor, fd_cliente);
-		break;
-		}
-	CASE AAAA: /// Lectura de Bloque
-		log_info(logger, "Peticion de Lectura de Bloque");
-		//enviar_mensaje(valor, fd_cliente);
-		break;
-		}
-	CASE AAAA: /// Eliminar un Tag
-		log_info(logger, "Peticion de Eliminar un Tag");
-		//enviar_mensaje(valor, fd_cliente);
-		break;
+			if (recibido->modulo_name == WORKER)
+			{
+				log_info(storage_log,"Operacion solicitada worker: %d", recibido->request);    
+
+			}
+			
+		default:
+			break;
+	}
+
 }
 
 
-int main(int argc, char* argv[]){
+int main(int argc, char* argv[])
+{
+	identificar_modulo(argc, argv, &archivo_config, 1);
 
-	//identificar_modulo(argc, argv, &archivo_config, 1);
+	iniciar_config();
 
-	config_server = iniciar_config();
+	storage_log = log_create("log.log", "Servidor", 1, LOG_LEVEL_DEBUG);
 
-	char* puerto_escucha = config_get_string_value(config_server,"PUERTO_ESCUCHA");
-	
-	logger = log_create("log.log", "Servidor", 1, LOG_LEVEL_DEBUG);
+	log_info(storage_log, "el valor de puerto escucha es:\n%s", PUERTO_ESCUCHA);
 
-
-	log_info(logger, "el valor de puerto escucha es:\n%s", puerto_escucha);
-
-	inicializar_file_system();
+	//inicializar_file_system();
 
 	pthread_t server;
 
@@ -216,9 +205,6 @@ int main(int argc, char* argv[]){
 	pthread_detach(server);
 
 	pthread_exit(NULL);
-
-return 0;
-
+	
+	return 0;
 }
-
-
