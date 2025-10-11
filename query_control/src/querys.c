@@ -46,17 +46,19 @@ void * hilo_query(){
 	}
 
 
-		struct MyStructureMessage msg;
+		struct MyStructureMessage* msg = crear_mensaje();
 
-		msg.message_code = COD_1;
-		msg.modulo_name = QUERY;
-		msg.request = HANDSHAKE;
-		msg.response = OK;
-		msg.text = "SOY UN QUERY";
+		msg->modulo_name = QUERY;
+		msg->request = HANDSHAKE;
+		msg->response = OK;
+		msg->text = "SOY UN QUERY";
+		msg->query_name = strdup(archivo_query);
+		msg->query_prioridad = prioridad;
 
 		// request
 
-		enviar_struct(&msg,fd_sv_master);
+		enviar_struct(msg,fd_sv_master);
+		log_info(query_log, "## Solicitud de ejecución de Query: %s, prioridad: %d", archivo_query, prioridad);
 
 	
 
@@ -92,7 +94,7 @@ void * hilo_query(){
 			{
 				
 				close(fd_sv_master);
-				log_info(query_log, "FINALIZANDO CONSULTA - MATO HILO");
+				log_info(query_log, "## Query Finalizada - END");
 				return NULL;
 			}
 		

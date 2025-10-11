@@ -78,11 +78,26 @@ typedef enum
     INIT_QUERY,
     RUN_QUERY,
     END_QUERY,
+    RTA_STORAGE
     
     
 }REQUEST;
 
 
+typedef enum
+{   
+    CREATE,
+    TRUNCATE,
+    WRITE,
+    READ,
+    TAG,
+    COMMIT,
+    FLUSH,
+    DELETE,
+    END,
+    
+    
+}INSTRUCCION;
 
 typedef enum
 {   
@@ -92,13 +107,27 @@ typedef enum
     
 }RESPONSE;
 
+typedef struct 
+{
+    INSTRUCCION instruccion;
+    int direccion;
+    int tamanio;
+    char* tag;
+    char* contenido;
+
+}comunicacionWorkerStorage;
 struct MyStructureMessage {
     
     MESSAGE_CODE message_code;
     MODULE_NAME modulo_name;
     REQUEST request;
     RESPONSE response;
+    int query_prioridad;
+    int query_id;
     char * text;
+    char * query_name;
+    comunicacionWorkerStorage INFOWorkerStorage;
+    
 
 };
 
@@ -136,5 +165,7 @@ void* recibir_buffer(int* size, int socket_cliente);
 int identificar_modulo(int argc, char *argv[] , char** param_name, int param_id);
 
 void inicializar_log(t_log** log_new , char* log_name , char* name_descriptor);
+
+struct MyStructureMessage* crear_mensaje(); 
 
 #endif

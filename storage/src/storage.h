@@ -4,6 +4,14 @@
 
 #include <utils/utils.h>
 
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <stdbool.h>
+
+
+
+
 extern char* PUERTO_ESCUCHA;
 extern bool FRESH_START;
 extern char* PUNTO_MONTAJE;
@@ -20,6 +28,14 @@ void iniciar_config();
 
 
 void* atender_peticiones(void* fd_cliente_conectado);
+void inicializar_file_system();
+
+void crear_punto_de_montaje();
+void crear_physical_blocks_path();
+void crear_files_path();
+void verificar_dir(char* path);
+bool existe_dir(const char* path);
+void* hilo_server();
 
 
 #endif
