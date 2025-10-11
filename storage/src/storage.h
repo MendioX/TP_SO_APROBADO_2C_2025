@@ -35,5 +35,7 @@ void crear_physical_blocks_path();
 void crear_files_path();
 void verificar_dir(char* path);
 bool existe_dir(const char* path);
+void* hilo_server();
+
 
 #endif

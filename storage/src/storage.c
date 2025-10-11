@@ -9,7 +9,8 @@
 
 void iniciar_config(){
 
-	t_config* storage_config = config_create(string_from_format("configs/storage1.cfg", archivo_config));
+	t_config* storage_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/storage/configs/storage1.cfg", archivo_config));
+	
 	
 	if(storage_config == NULL){
 		perror("Error al cargar el config");
@@ -24,10 +25,12 @@ void iniciar_config(){
 	PUNTO_MONTAJE=config_get_string_value(storage_config,"PUNTO_MONTAJE");
 	LOG_LEVEL=config_get_string_value(storage_config,"LOG_LEVEL");
 
+	printf("archivo de config levantado\n");
+
 
 }
 
-
+/*
 void* atender_peticiones(void* fd_cliente_conectado){
 
 	log_info(storage_log,"HILO DE ATENCION DE PETICIONES");
@@ -78,3 +81,4 @@ void* atender_peticiones(void* fd_cliente_conectado){
 	
 
 }
+*/
