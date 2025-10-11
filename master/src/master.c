@@ -155,7 +155,7 @@ while (true)
 							{
 								
 
-								update_master_structs(msj_recibido->query_id , fd_nuevo_cliente);
+								// update_master_structs(msj_recibido->query_id , fd_nuevo_cliente);
 
 
 							}
@@ -283,73 +283,73 @@ void enviar_query_a_worker(int fd_worker, query* q_element_exec){
 }
 
 
-void update_master_structs(int query_id, int fd_worker){
+	// void update_master_structs(int query_id, int fd_worker){
+			
+	// 			// termina la query
+	// 	log_info(master_log, "Query finalizada: query_id=%d (FD worker=%d)", 
+	// 			query_id, fd_worker);
+
+	// 		if (strcmp(ALGORITMO_PLANIFICACION, "FIFO") == 0)
+	// 		{
+
+	// 		pthread_mutex_lock(&mutex_exec);
+
+	// 		// Buscar la query en q_exec
+	// 		query* q_found = NULL;
+	// 		t_list* aux_list = list_create();
+
+	// 		while (!queue_is_empty(q_exec)) {
+	// 			query* q_aux = queue_pop(q_exec);
+
+	// 			if (q_aux->id == query_id) {
+	// 				q_found = q_aux;
+	// 				q_found->estado = STATE_EXIT;
+	// 			}
+
+	// 			// Los que no son la query terminada vuelven a exec
+	// 			if (q_aux->id != query_id)
+	// 				list_add(aux_list, q_aux);
+	// 		}
+
+	// 		// Restaurar la cola exec con los elementos restantes
+	// 		for (int i = 0; i < list_size(aux_list); i++)
+	// 			queue_push(q_exec, list_get(aux_list, i));
+
+	// 		list_destroy(aux_list);
+
+	// 		pthread_mutex_unlock(&mutex_exec);
+
+	// 		// Si encontramos la query, la pasamos a EXIT
+	// 		if (q_found != NULL) {
+	// 			pthread_mutex_lock(&mutex_exit);
+	// 			queue_push(q_exit, q_found);
+	// 			pthread_mutex_unlock(&mutex_exit);
+
+	// 			log_info(master_log, 
+	// 				"Query %d movida de EXEC a EXIT correctamente", q_found->id);
+	// 		} else {
+	// 			log_error(master_log, 
+	// 				"No se encontró la query %d en la cola EXEC", query_id);
+	// 		}
+
+	// 		// Actualizar estado del worker en la lista
+	// 			pthread_mutex_lock(&mutex_workers);
+
+	// 			worker* w = list_find(lista_workers, (void*) bool (worker* elem) {
+	// 				return elem->fd == fd_worker;
+	// 			});
+
+	// 			if (w != NULL) {
+	// 				w->libre = true;
+	// 				w->query_asignada = -1;
+	// 			}
+
+	// 			pthread_mutex_unlock(&mutex_workers);
+
+	// 		// Liberamos un worker para que planificar_fifo pueda seguir
+	// 		sem_post(&sem_worker_libre);
+
+	// 		}
+			
 		
-			// termina la query
-	   log_info(master_log, "Query finalizada: query_id=%d (FD worker=%d)", 
-             query_id, fd_worker);
-
-		if (strcmp(ALGORITMO_PLANIFICACION, "FIFO") == 0)
-		{
-
-        pthread_mutex_lock(&mutex_exec);
-
-        // Buscar la query en q_exec
-        query* q_found = NULL;
-        t_list* aux_list = list_create();
-
-        while (!queue_is_empty(q_exec)) {
-            query* q_aux = queue_pop(q_exec);
-
-            if (q_aux->id == query_id) {
-                q_found = q_aux;
-                q_found->estado = STATE_EXIT;
-            }
-
-            // Los que no son la query terminada vuelven a exec
-            if (q_aux->id != query_id)
-                list_add(aux_list, q_aux);
-        }
-
-        // Restaurar la cola exec con los elementos restantes
-        for (int i = 0; i < list_size(aux_list); i++)
-            queue_push(q_exec, list_get(aux_list, i));
-
-        list_destroy(aux_list);
-
-        pthread_mutex_unlock(&mutex_exec);
-
-        // Si encontramos la query, la pasamos a EXIT
-        if (q_found != NULL) {
-            pthread_mutex_lock(&mutex_exit);
-            queue_push(q_exit, q_found);
-            pthread_mutex_unlock(&mutex_exit);
-
-            log_info(master_log, 
-                "Query %d movida de EXEC a EXIT correctamente", q_found->id);
-        } else {
-            log_error(master_log, 
-                "No se encontró la query %d en la cola EXEC", query_id);
-        }
-
-        // Actualizar estado del worker en la lista
-			pthread_mutex_lock(&mutex_workers);
-
-			worker* w = list_find(lista_workers, (void*) ^bool (worker* elem) {
-				return elem->fd == fd_worker;
-			});
-
-			if (w != NULL) {
-				w->libre = true;
-				w->query_asignada = -1;
-			}
-
-			pthread_mutex_unlock(&mutex_workers);
-
-        // Liberamos un worker para que planificar_fifo pueda seguir
-        sem_post(&sem_worker_libre);
-
-		}
-		
-	
-}
+	// }
