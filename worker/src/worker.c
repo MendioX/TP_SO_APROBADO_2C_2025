@@ -152,18 +152,18 @@ void queryControl(char* nombreQuery){
     int indice = 0; //Necesario para obtener el indice del archivo modificado en la lista
 
     struct MyStructureMessage* msg = crear_mensaje();
-        // request de worker a sotrage
+        // request de worker a storage
 	msg->modulo_name = WORKER;
 	msg->response = OK;
 	msg->query_name = "FILE"; //Lo voy a usar en vez de como query_name como file_name
 	msg->INFOWorkerStorage.tag = "TAG";
 
-    t_paquete* paqInstrucciones = crear_paquete();
+    //t_paquete* paqInstrucciones = crear_paquete();
     //El paquete siempre va a contener primero el nombre de la operación para que storage sepa qué esperar.
     //si es write o read solamente llegara un int con el tamaño solicitado, si es tag llegara file y tag origen
     //Además, la informacion se envía en exactamente el mismo orden que el documento de ejemplo
 
-    t_paquete* infoAMaster = crear_paquete();
+    //t_paquete* infoAMaster = crear_paquete();
     archivomodificado* archivoAux; //Necesario para pasar informacion a las funciones
 
     while (fgets(buffer, sizeof(buffer), f)) {
