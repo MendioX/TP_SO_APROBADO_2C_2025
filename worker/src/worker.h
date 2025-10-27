@@ -38,10 +38,11 @@ typedef struct{
 typedef struct 
 {
     void* Memoria; //Para hacer el malloc
-    size_t tamanioMemoria; //Para saber de cuanto es esa memoria
+    size_t tamanioMemoria; //Para saber de cuanto es esa memoria (capaz no sirve)
     size_t tamanioPagina; //Para guardar el tamaño de cada pagina
     int retardo; //Cuanto debe esperar antes de volver a leer o escribir
-    // char* o int algoritmoReemplazo //Depende de como lo uses va a servir uno u otro
+    int cant_marcos;
+    int* marcos_ocupados; // Para armar el bitmap
 } memoriaInterna;
 
 typedef struct {
@@ -56,8 +57,10 @@ typedef struct {
     t_list* paginas;   // lista de paginas
 } file_en_memoria;
 
-extern memoriaInterna* MEMORIA; //Se podía definir asi o usando "static"
+extern memoriaInterna* MEMORIA;
 
+
+//FUNCIONES DE MEMORIA INTERNA (usadas por worker.c)
 void inicializarMemoriaInterna ();
 
 #endif

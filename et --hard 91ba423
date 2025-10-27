@@ -1,0 +1,21 @@
+[33m43b9e57[m[33m ([m[1;36mHEAD -> [m[1;32mcheck2-dam[m[33m)[m HEAD@{0}: pull --rebase origin check2-dam (finish): returning to refs/heads/check2-dam
+[33m43b9e57[m[33m ([m[1;36mHEAD -> [m[1;32mcheck2-dam[m[33m)[m HEAD@{1}: pull --rebase origin check2-dam (pick): correccion errores comentarios
+[33m1510f5f[m[33m ([m[1;31morigin/check2-dam[m[33m)[m HEAD@{2}: pull --rebase origin check2-dam (start): checkout 1510f5f9d0bae6c629625d036fdb76e46c2dd62d
+[33m91ba423[m HEAD@{3}: commit: correccion errores comentarios
+[33mac51ecf[m HEAD@{4}: commit (cherry-pick): Fixes varios, intercambio de info OK
+[33me2b9460[m HEAD@{5}: checkout: moving from master_worker to check2-dam
+[33m9a5628b[m[33m ([m[1;32mmaster_worker[m[33m)[m HEAD@{6}: commit: Fixes varios, intercambio de info OK
+[33m2005772[m[33m ([m[1;31morigin/master_worker[m[33m)[m HEAD@{7}: reset: moving to origin/master_worker
+[33m2c9c1a9[m HEAD@{8}: commit: Logs corregidos y agregados para querys.c
+[33me2b9460[m HEAD@{9}: checkout: moving from check2-dam to master_worker
+[33me2b9460[m HEAD@{10}: reset: moving to origin/master_worker
+[33md54d128[m HEAD@{11}: checkout: moving from main to check2-dam
+[33m9927f4e[m[33m ([m[1;33mtag: checkpoint-1[m[33m, [m[1;31morigin/checkpoint-1-nahuel[m[33m, [m[1;32mmain[m[33m, [m[1;32mall[m[33m)[m HEAD@{12}: checkout: moving from check2-dam to main
+[33md54d128[m HEAD@{13}: commit: Mem Interna recien empezada
+[33m291d36f[m HEAD@{14}: commit: funciones agregadas, creacion de lista con structs con informacion de los archivos
+[33mc1d1722[m HEAD@{15}: commit: creacion y envio de info a storage
+[33m9927f4e[m[33m ([m[1;33mtag: checkpoint-1[m[33m, [m[1;31morigin/checkpoint-1-nahuel[m[33m, [m[1;32mmain[m[33m, [m[1;32mall[m[33m)[m HEAD@{16}: checkout: moving from main to check2-dam
+[33m9927f4e[m[33m ([m[1;33mtag: checkpoint-1[m[33m, [m[1;31morigin/checkpoint-1-nahuel[m[33m, [m[1;32mmain[m[33m, [m[1;32mall[m[33m)[m HEAD@{17}: checkout: moving from checkpoint2-velozo to main
+[33m21383d7[m[33m ([m[1;31morigin/checkpoint2-velozo[m[33m, [m[1;32mcheckpoint2-velozo[m[33m)[m HEAD@{18}: reset: moving to HEAD
+[33m21383d7[m[33m ([m[1;31morigin/checkpoint2-velozo[m[33m, [m[1;32mcheckpoint2-velozo[m[33m)[m HEAD@{19}: checkout: moving from main to checkpoint2-velozo
+[33m9927f4e[m[33m ([m[1;33mtag: checkpoint-1[m[33m, [m[1;31morigin/checkpoint-1-nahuel[m[33m, [m[1;32mmain[m[33m, [m[1;32mall[m[33m)[m HEAD@{20}: clone: from github.com:sisoputnfrba/tp-2025-2c-KernelPanic.git
