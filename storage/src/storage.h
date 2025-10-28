@@ -26,6 +26,8 @@ extern char* archivo_config;
 
 void iniciar_config();
 
+void iniciar_superbloque();
+
 
 void* atender_peticiones(void* fd_cliente_conectado);
 void inicializar_file_system();
