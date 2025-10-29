@@ -29,11 +29,7 @@ void iniciar_config();
 
 void * worker_main();
 
-typedef struct{
-    char* file;
-    char* tag;
-    bool modificado;
-} archivomodificado;
+
 
 typedef struct 
 {
@@ -41,26 +37,32 @@ typedef struct
     size_t tamanioMemoria; //Para saber de cuanto es esa memoria (capaz no sirve)
     size_t tamanioPagina; //Para guardar el tamaño de cada pagina
     int retardo; //Cuanto debe esperar antes de volver a leer o escribir
-    int cant_marcos;
-    int* marcos_ocupados; // Para armar el bitmap
+    int cantMarcos;
+    int* bitmap;
+    t_list* filesActivos; 
 } memoriaInterna;
 
 typedef struct {
-    int nro_pagina;     // número de página dentro del File:Tag
-    bool modificada;    // para saber si hay que hacer flush
-    void* contenido;    // apunta a la memoria de la página
+    int numPagina; // número de página dentro del File:Tag
+    int marco;
+    bool modificada; // para saber si hay que hacer flush
+    bool presente; //Para saber si hay pagefault o no
+    void* contenido; // apunta a la memoria de la página
 } pagina;
 
 typedef struct {
     char* file;
     char* tag;
-    t_list* paginas;   // lista de paginas
+    size_t tamanio;
+    t_list* paginas;   // lista de paginas de ese file
 } file_en_memoria;
 
 extern memoriaInterna* MEMORIA;
 
 
-//FUNCIONES DE MEMORIA INTERNA (usadas por worker.c)
-void inicializarMemoriaInterna ();
+//FUNCIONES DE MEMORIA INTERNA Y PAGINACION (usadas por worker.c)
+void inicializarMemoriaInterna();
+void finalizarMemoriaInterna();
+pagina* obtenerPagina(char* file, char* tag, int numeropagina)
 
 #endif
