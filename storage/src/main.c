@@ -10,7 +10,9 @@ char *archivo_config = NULL;
 
 t_config *superbloque;
 
-t_bitarray *bit_map;
+void *mappeo;
+
+t_bitarray *bitarray;
 
 t_config *blocks_hash_index;
 
@@ -134,22 +136,39 @@ void crear_blocks_hash_index()
 
 void crear_bitmap()
 {
+	char *bitmap_path = string_new();
+	string_append(&bitmap_path, PUNTO_MONTAJE);
+	string_append(&bitmap_path, "/bitmap.bin");
+
+	FILE *archivo_bitmap = fopen(bitmap_path, "a+");
+	// "a+": para que se genere si no existe y no se elimine todo si ya fue creado.
+
+	int fildes = fileno(archivo_bitmap);
+	// El file descriptor utilizado por MMap
+
 	int fs_size = atoi(FS_SIZE);
 	int block_size = atoi(BLOCK_SIZE);
 
 	int tamaño_bit_map = fs_size / block_size;
 
-	void *bits = malloc(tamaño_bit_map);
+	ftruncate(fildes, tamaño_bit_map);
 
-	bit_map = bitarray_create_with_mode(bits, tamaño_bit_map, LSB_FIRST);
+	void *mappeo = mmap(0, tamaño_bit_map, PROT_WRITE | PROT_READ, MAP_SHARED, fildes, 0);
 
-	char *bitmap_path = string_new();
-	string_append(&bitmap_path, PUNTO_MONTAJE);
-	string_append(&bitmap_path, "/bitmap.bin");
+	bitarray = bitarray_create_with_mode(mappeo, tamaño_bit_map, LSB_FIRST);
 
-	FILE *archivo_bitmap = fopen(bitmap_path, "wb");
+	//forma de operar
+	//strncpy(mappeo, "Hello World", strlen("Hello World") + 1);
+	//msync(mappeo, strlen("Hello World") + 1, MS_SYNC);
+	//Hello World (en el archivo)
+	//strncpy(mappeo + 6, "UTNSO", strlen("UTNSO") + 1);
+	//msync(mappeo, tamanio, MS_SYNC)
+	//Hello UTNSO (tengo ahora en el archivo)
+
 
 	log_info(storage_log, "Nuevo bitmap creado");
+
+
 }
 
 void eliminar_files_anterior()
