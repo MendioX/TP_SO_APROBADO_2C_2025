@@ -9,7 +9,7 @@ extern char* modulo_config;
 extern int id_worker;
 
 
-
+//Datos del archivo config
 extern char* IP_MASTER;
 extern char* PUERTO_MASTER;
 extern char* IP_STORAGE;
@@ -20,7 +20,7 @@ extern char*  ALGORITMO_REEMPLAZO;
 extern char* PATH_SCRIPTS;
 extern char* LOG_LEVEL;
 
-
+//Log y sockets para master y storage
 extern t_log* worker_log;
 extern int fd_master, fd_storage;
 
@@ -38,6 +38,8 @@ typedef struct
     size_t tamanioPagina; //Para guardar el tamaño de cada pagina
     int retardo; //Cuanto debe esperar antes de volver a leer o escribir
     int cantMarcos;
+    int clockParaFile;
+    int clockParaPagina;
     int* bitmap;
     t_list* filesActivos; 
 } memoriaInterna;
@@ -45,9 +47,11 @@ typedef struct
 typedef struct {
     int numPagina; // número de página dentro del File:Tag
     int marco;
+    int bitUso;
     bool modificada; // para saber si hay que hacer flush
     bool presente; //Para saber si hay pagefault o no
     void* contenido; // apunta a la memoria de la página
+    time_t ultimo_acceso; //Para aplicar el algoritmo de reemplazo LRU
 } pagina;
 
 typedef struct {
@@ -57,12 +61,14 @@ typedef struct {
     t_list* paginas;   // lista de paginas de ese file
 } file_en_memoria;
 
+//Defino estas variables que se van a compartir entre todas las funciones/.c
 extern memoriaInterna* MEMORIA;
 
 
 //FUNCIONES DE MEMORIA INTERNA Y PAGINACION (usadas por worker.c)
 void inicializarMemoriaInterna();
 void finalizarMemoriaInterna();
-pagina* obtenerPagina(char* file, char* tag, int numeropagina)
+pagina* obtenerPagina(char* file, char* tag, int numeropagina);
+void flushearPagina(pagina* pagina, file_en_memoria* archivo); //Para aplicar el algoritmo reemplazo
 
 #endif

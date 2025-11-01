@@ -76,27 +76,34 @@ void *worker_main() {
 
 }
 
-void flushearArchivo(file_en_memoria* archivo){
-    //Recorro todas las paginas del archivo y se las mando a storage
-    pagina* paginaLeida = NULL;
+void flushearPagina(pagina* pagina, file_en_memoria* archivo){
+    //Las paginas se las mando a storage en un paquete la pagina que tengo en memoria para que guarde los cambios
+
     struct MyStructureMessage* msg = crear_mensaje();
     
     msg->INFOWorkerStorage.instruccion = FLUSH; //Con esto storage sabe que tiene que flushear el contenido y tamaño X de este file:tag
     msg->query_name = string_duplicate(archivo->file);
     msg->INFOWorkerStorage.tag = string_duplicate(archivo->tag);
     msg->INFOWorkerStorage.tamanio = MEMORIA->tamanioPagina;
+    msg->INFOWorkerStorage.contenido = pagina->contenido;
+    enviar_struct(msg, fd_storage); //Lo mandamos
+    pagina->modificada = false; //ya lo flusheamos, cambiamos el bit de modificado
+
+    free(msg);
+
+}
+
+void flushearArchivo(file_en_memoria* archivo){
+    //Recorro todas las paginas del archivo y las mando a flushear
+    pagina* paginaLeida = NULL;
+    
 
     for(int i = 0; i < list_size(archivo->paginas) ; i++){
         paginaLeida = list_get(archivo->paginas, i);
         if(paginaLeida->modificada == true){
-            msg->INFOWorkerStorage.contenido = paginaLeida->contenido;
-            msg->INFOWorkerStorage.tamanio = paginaLeida->numPagina * MEMORIA->tamanioPagina;
-            enviar_struct(msg, fd_storage); //Lo mandamos
-            paginaLeida->modificada = false; //ya lo flusheamos, cambiamos el bit de modificado
+            flushearPagina(paginaLeida, archivo);
         }
     }
-
-    free(msg);
 }
 
 void ejecutarCREATE(struct MyStructureMessage* msg){

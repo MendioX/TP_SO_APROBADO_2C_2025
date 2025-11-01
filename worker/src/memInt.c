@@ -13,6 +13,8 @@ void inicializarMemoriaInterna (){
     //Cuando crea la conexión con storage recibe el tamaño de página.
     //MEMORIA->tamanioPagina = *info*
 
+    MEMORIA->clockParaFile = 0;
+    MEMORIA->clockParaPagina = 0;
     MEMORIA->retardo = RETARDO_MEMORIA;
     MEMORIA->cantMarcos = TAM_MEMORIA / MEMORIA->tamanioPagina;
     MEMORIA->bitmap = malloc(MEMORIA->cantMarcos * sizeof(int)); //No puede ser un array sin malloc porque se perdería despues de iniciar la memint
@@ -49,6 +51,135 @@ void finalizarMemoriaInterna() {
 }
 
 //-------------------------------------------------------------FUNCIONES DE PAGINACIÓN----------------------------------------------------------------------------
+int buscar00(){
+    file_en_memoria* archivoAuxiliar = NULL; //Para guardar el archivo q contiene la pag que va a ser reemplazada 
+    pagina* paginaAuxiliar = NULL; //Para guardar la pagina que va a ser reemplazada (Por ser la mas vieja o la que tiene modificado=false)
+    int indiceAuxiliar = 0;
+    int marcoLiberado = -1;
+    // Recorro toda la memINT buscando un (0,0) pero sin cambiar el bit de uso
+    for (int i=0; i < list_size(MEMORIA->filesActivos); i++){
+        file_en_memoria* archivo = list_get(MEMORIA->filesActivos, i);
+        for (int j=0; j < list_size(archivo->paginas); j++){
+            pagina* pag = list_get(archivo->paginas, j); //Para ir leyendo todas las paginas y encontrar la mas vieja
+            if (pag->modificada == false && pag->bitUso == 0){
+                marcoLiberado = pag->marco;
+                paginaAuxiliar = pag;
+                archivoAuxiliar = archivo;
+                indiceAuxiliar = j;
+            } 
+        }
+    }
+
+    //Si encontre algun (0,0) no tengo que flushear nada porque no esta modificado
+    if (paginaAuxiliar){
+        // Limpio la página
+        paginaAuxiliar->presente = false;
+        paginaAuxiliar->marco = -1;
+        return marcoLiberado;
+    }
+    return marcoLiberado;
+}
+
+int buscar01(){
+    file_en_memoria* archivoAuxiliar = NULL; //Para guardar el archivo q contiene la pag que va a ser reemplazada 
+    pagina* paginaAuxiliar = NULL; //Para guardar la pagina que va a ser reemplazada (Por ser la mas vieja o la que tiene modificado=false)
+    int indiceAuxiliar = 0;
+    int marcoLiberado = -1;
+
+    for (int i=0; i < list_size(MEMORIA->filesActivos); i++){
+        file_en_memoria* archivo = list_get(MEMORIA->filesActivos, i);
+        for (int j=0; j < list_size(archivo->paginas); j++){
+            pagina* pag = list_get(archivo->paginas, j); //Para ir leyendo todas las paginas y encontrar la mas vieja
+            if (pag->modificada == true && pag->bitUso == 0){
+                marcoLiberado = pag->marco;
+                paginaAuxiliar = pag;
+                archivoAuxiliar = archivo;
+                indiceAuxiliar = j;
+                break;
+            } else if(pag->bitUso == 1){
+                pag->bitUso = 0;
+            }
+        }
+        if(archivoAuxiliar && paginaAuxiliar) break; //Si encontro un archivo que contiene una pagina q es victima deja de buscar sino me setea todo en 0
+    }
+
+    if (paginaAuxiliar){
+        //Flusheo
+        if (paginaAuxiliar->modificada){
+            flushearPagina(paginaAuxiliar, archivoAuxiliar);
+        }
+        // Limpio la página
+        paginaAuxiliar->presente = false;
+        paginaAuxiliar->marco = -1;
+        return marcoLiberado;
+    }
+}
+
+int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO es extern
+
+    int marcoLiberado = -1; //Es el que se va a retornar despues de que se aplica el algoritmo, si queda en -1 algo salio mal
+    file_en_memoria* archivoAuxiliar = NULL; //Para guardar el archivo q contiene la pag que va a ser reemplazada 
+    pagina* paginaAuxiliar = NULL; //Para guardar la pagina que va a ser reemplazada (Por ser la mas vieja o la que tiene modificado=false)
+    int indiceAuxiliar = 0;
+
+    //-------------------------LRU---------------------------------------------
+    if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "LRU")){ //Se aplica LRU
+        //Se puede implementar creando una pila que vaya guardando los numeros de pagina (Me parece que lo tendría que hacer con marcos en vez de nPag)
+        //O tambien guardando el instante de última referencia de cada pagina (Me parece mejor)
+
+        time_t tiempo_mas_antiguo = time(NULL); //Cortesia de IA, preguntar si es usable
+        
+        // Recorro todos los files activos en memoria, y a cada file le recorro todas las paginas
+        for (int i=0; i < list_size(MEMORIA->filesActivos); i++){
+            file_en_memoria* archivo = list_get(MEMORIA->filesActivos, i);
+            for (int j=0; j < list_size(archivo->paginas); j++){
+                pagina* pag = list_get(archivo->paginas, j); //Para ir leyendo todas las paginas y encontrar la mas vieja
+                if (pag->presente == true && pag->ultimo_acceso <= tiempo_mas_antiguo){
+                    tiempo_mas_antiguo = pag->ultimo_acceso;
+                    marcoLiberado = pag->marco;
+                    paginaAuxiliar = pag;
+                    archivoAuxiliar = archivo;
+                    indiceAuxiliar = j;
+                }
+            }
+        }
+        
+        if (paginaAuxiliar){
+            // Hago FLUSH si fue modificada
+            if (paginaAuxiliar->modificada){
+                flushearPagina(paginaAuxiliar, archivoAuxiliar);
+            }
+            list_remove(archivoAuxiliar->paginas, indiceAuxiliar); 
+            free(paginaAuxiliar->contenido);
+            free(paginaAuxiliar);
+        }
+        //cuando termina retorna el marco libre
+        return marcoLiberado;
+    }
+
+
+
+
+    //--------------------------------CLOCK-M-----------------------------------------
+    if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "CLOCK-M")){ //Se aplica CLOCK-M
+        //CLOCK: Basado en fifo, requiere un bit de uso para las paginas. Se mira ese bit en una cola circular (Capaz aplicable con un for anidado que recorra todos los files y todas las pags de c/u)
+        //CLOCK-M: Requiere bit de uso y tambien de modificado para las paginas. Ahora si tiene sentido aplicarse sin que se convierta en fifo. EL BIT DE MODIFICADO NO PUEDE CAMBIARSE POR USAR CLOCK-M
+        //Cada vez que agregue una pagina por primera vez a memoria inicio el bitU en 1, y cuando hago write y read a esa pag la vuelvo a setear en 1.
+
+        for(int i = 0; i<2 ; i++){
+            marcoLiberado = buscar00();
+            if (marcoLiberado >= 0 ) return marcoLiberado;
+            marcoLiberado = buscar01();
+            if (marcoLiberado >= 0 ) return marcoLiberado;
+        }
+        
+    }
+
+
+
+}
+
+
 pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina){
     file_en_memoria* archivo = NULL;
     pagina* pag = NULL;
@@ -108,9 +239,9 @@ void* pageFault (char* file, char* tag, int numeropagina){
         }
     }
 
-    //Si no hay tengo que aplicar algoritmo de sustitución (Y el frame queda marcado como libre)
+    //Si no hay es porque la memoria se llenó y tengo que aplicar algoritmo de sustitución (Y el frame queda marcado como libre)
     if (marcolibre == -1) {
-        marcolibre = aplicar_algoritmo_reemplazo(); //A esta funcion la haría un SWITCH, 0 si es LRU y 1 si es clock-m
+        marcolibre = aplicarAlgoritmoReemplazo(); //A esta funcion la haría un SWITCH, 0 si es LRU y 1 si es clock-m
     }
     
     //Aplicado el algoritmo de sustitucion el frame que quedó libre se agrega a la memoria (queda ocupado ese frame) y puede ejecutarse el READ
