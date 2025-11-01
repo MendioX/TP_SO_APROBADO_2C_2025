@@ -150,9 +150,10 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
 
     //Aplicar retardo de memoria
 
-    //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush
+    //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK
 
     pag->modificada = true;
+    pag->bitUso = 1;
 
 }
 
@@ -168,6 +169,8 @@ void ejecutarREAD(struct MyStructureMessage* msg){
         printf("Error al cargar página %d", nro_pagina);
     }
 
+    //Como se leyó, fue usada, cambio el bitUSO
+    pag->bitUso = 1;
     
     // Leer de la memoria (Si se cumplio el retardo entre la escritura o lectura anterior)
     void* direccion_memoria = pag->contenido + offset;

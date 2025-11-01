@@ -52,24 +52,43 @@ void finalizarMemoriaInterna() {
 
 //-------------------------------------------------------------FUNCIONES DE PAGINACIÓN----------------------------------------------------------------------------
 int buscar00(){
-    file_en_memoria* archivoAuxiliar = NULL; //Para guardar el archivo q contiene la pag que va a ser reemplazada 
-    pagina* paginaAuxiliar = NULL; //Para guardar la pagina que va a ser reemplazada (Por ser la mas vieja o la que tiene modificado=false)
-    int indiceAuxiliar = 0;
+    pagina* paginaAuxiliar = NULL; //Necesito liberar la pagina a lo ultimo asi que creo este para guardar si encuentro victima
+    int clockFileAUX = MEMORIA->clockParaFile;
+    int clockPaginaAUX = MEMORIA->clockParaPagina;
     int marcoLiberado = -1;
-    // Recorro toda la memINT buscando un (0,0) pero sin cambiar el bit de uso
-    for (int i=0; i < list_size(MEMORIA->filesActivos); i++){
-        file_en_memoria* archivo = list_get(MEMORIA->filesActivos, i);
-        for (int j=0; j < list_size(archivo->paginas); j++){
-            pagina* pag = list_get(archivo->paginas, j); //Para ir leyendo todas las paginas y encontrar la mas vieja
-            if (pag->modificada == false && pag->bitUso == 0){
-                marcoLiberado = pag->marco;
-                paginaAuxiliar = pag;
-                archivoAuxiliar = archivo;
-                indiceAuxiliar = j;
-            } 
-        }
-    }
+    int encontrado = 0; //Porque sino aumento dos veces el puntero si encuentra y me arruina el algoritmo
 
+    for(int i = 0; i < list_size(MEMORIA->filesActivos); i++){
+        file_en_memoria* archivo = list_get(MEMORIA->filesActivos, clockFileAUX); //
+        for(clockPaginaAUX ; clockPaginaAUX < list_size(archivo->paginas); clockPaginaAUX++){
+            pagina* pag = list_get(archivo->paginas, clockPaginaAUX);
+            
+            if(pag->modificada == false && pag->bitUso == 0){
+                marcoLiberado = pag->marco;
+                encontrado = 1;
+                clockPaginaAUX++;  // Para que proxima busqueda empiece desde la siguiente pagina
+                paginaAuxiliar = pag;
+                break;
+            }
+        }
+        //No encontro ninguna victima en toda la tabla de paginas (por lo tanto estoy en el final), tengo que reiniciar el punteropagina y aumentar el punterfile
+        if(encontrado == 0){ 
+            clockPaginaAUX = 0;
+        }
+        MEMORIA->clockParaPagina = clockPaginaAUX;
+
+        if(encontrado == 1){ 
+            break; //Si habia encontrado corta porque sino me va a correr el puntero de archivos
+        }
+
+        // Pasar al siguiente archivo si no encontro, y si llego al final vuelve a arrancar desde el inicio de la lista
+        clockFileAUX++;
+        if(clockFileAUX >= list_size(MEMORIA->filesActivos)){
+            clockFileAUX = 0;
+        }
+        MEMORIA->clockParaFile = clockFileAUX;
+    }
+    
     //Si encontre algun (0,0) no tengo que flushear nada porque no esta modificado
     if (paginaAuxiliar){
         // Limpio la página
@@ -81,39 +100,63 @@ int buscar00(){
 }
 
 int buscar01(){
-    file_en_memoria* archivoAuxiliar = NULL; //Para guardar el archivo q contiene la pag que va a ser reemplazada 
-    pagina* paginaAuxiliar = NULL; //Para guardar la pagina que va a ser reemplazada (Por ser la mas vieja o la que tiene modificado=false)
-    int indiceAuxiliar = 0;
+    //Misma logica que buscar01, solamente que tengo que cambiar el bit de uso si el que recorro tiene bitUSO==1
+    //Y ahora buesco modificado = true y BitUSO = 1
+    pagina* paginaAuxiliar = NULL; //Necesito flushear y liberar la pagina a lo ultimo asi que creo este para guardar si encuentro victima
+    file_en_memoria* archivoAuxiliar = NULL; //Ademas flushearPagina me pide el archivo asi que tengo que crear este tambien para guardar la info
+    int clockFileAUX = MEMORIA->clockParaFile;
+    int clockPaginaAUX = MEMORIA->clockParaPagina;
     int marcoLiberado = -1;
+    int encontrado = 0; //Porque sino aumento dos veces el puntero si encuentra y me arruina el algoritmo
 
-    for (int i=0; i < list_size(MEMORIA->filesActivos); i++){
-        file_en_memoria* archivo = list_get(MEMORIA->filesActivos, i);
-        for (int j=0; j < list_size(archivo->paginas); j++){
-            pagina* pag = list_get(archivo->paginas, j); //Para ir leyendo todas las paginas y encontrar la mas vieja
-            if (pag->modificada == true && pag->bitUso == 0){
+    for(int i = 0; i < list_size(MEMORIA->filesActivos); i++){
+        file_en_memoria* archivo = list_get(MEMORIA->filesActivos, clockFileAUX); //
+        for(clockPaginaAUX ; clockPaginaAUX < list_size(archivo->paginas); clockPaginaAUX++){
+            pagina* pag = list_get(archivo->paginas, clockPaginaAUX);
+            if(pag->modificada == true && pag->bitUso == 0){
                 marcoLiberado = pag->marco;
+                encontrado = 1;
+                clockPaginaAUX++;  // Para que proxima busqueda empiece desde la siguiente pagina
                 paginaAuxiliar = pag;
                 archivoAuxiliar = archivo;
-                indiceAuxiliar = j;
                 break;
-            } else if(pag->bitUso == 1){
-                pag->bitUso = 0;
             }
+            if(pag->bitUso == 1) pag->bitUso = 0;
         }
-        if(archivoAuxiliar && paginaAuxiliar) break; //Si encontro un archivo que contiene una pagina q es victima deja de buscar sino me setea todo en 0
-    }
+        //No encontro ninguna victima en toda la tabla de paginas (por lo tanto estoy en el final), tengo que reiniciar el punteropagina y aumentar el punterfile
+        if(encontrado == 0){ 
+            clockPaginaAUX = 0;
+        }
+        MEMORIA->clockParaPagina = clockPaginaAUX;
 
-    if (paginaAuxiliar){
-        //Flusheo
-        if (paginaAuxiliar->modificada){
-            flushearPagina(paginaAuxiliar, archivoAuxiliar);
+        if(encontrado == 1){ 
+            break; //Si habia encontrado corta porque sino me va a correr el puntero de archivos
         }
+
+        // Pasar al siguiente archivo si no encontro, y si llego al final vuelve a arrancar desde el inicio de la lista
+        clockFileAUX++;
+        if(clockFileAUX >= list_size(MEMORIA->filesActivos)){
+            clockFileAUX = 0;
+        }
+        MEMORIA->clockParaFile = clockFileAUX;
+    }
+    
+    //Si encontre algun (0,1) tengo que flushear porque esta modificado
+    if (paginaAuxiliar){
+
+        //Flusheo
+        flushearPagina(paginaAuxiliar, archivoAuxiliar);
+        
         // Limpio la página
         paginaAuxiliar->presente = false;
         paginaAuxiliar->marco = -1;
         return marcoLiberado;
     }
+
+    //Si no encontre marcoLiberado queda en -1 porque se tiene que volver a ejecutar el buscar00
+    return marcoLiberado;
 }
+
 
 int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO es extern
 
@@ -166,7 +209,7 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
         //CLOCK-M: Requiere bit de uso y tambien de modificado para las paginas. Ahora si tiene sentido aplicarse sin que se convierta en fifo. EL BIT DE MODIFICADO NO PUEDE CAMBIARSE POR USAR CLOCK-M
         //Cada vez que agregue una pagina por primera vez a memoria inicio el bitU en 1, y cuando hago write y read a esa pag la vuelvo a setear en 1.
 
-        for(int i = 0; i<2 ; i++){
+        for(int i = 0; i<2 ; i++){ //Como mucho se va a repetir 2 veces, si no devuelve nada esta mal hecho
             marcoLiberado = buscar00();
             if (marcoLiberado >= 0 ) return marcoLiberado;
             marcoLiberado = buscar01();
@@ -174,9 +217,6 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
         }
         
     }
-
-
-
 }
 
 
