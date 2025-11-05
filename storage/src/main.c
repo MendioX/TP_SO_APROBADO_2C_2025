@@ -31,7 +31,7 @@ int main(int argc, char *argv[])
 	identificar_modulo(argc, argv, &archivo_config, 1);
 
 	/*Crea el log*/
-	storage_log = log_create("log.log", "Servidor", 1, LOG_LEVEL_DEBUG);
+	storage_log = log_create("log.log", "Servidor", 1, LOG_LEVEL_INFO);
 
 	/*Lee el archivo de config*/
 	iniciar_config();
