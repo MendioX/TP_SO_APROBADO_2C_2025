@@ -76,44 +76,254 @@ void *worker_main() {
 
 }
 
-void ejecutarFLUSH()
-{
-    /* code */
+void flushearPagina(pagina* pagina, file_en_memoria* archivo){
+    //Las paginas se las mando a storage en un paquete la pagina que tengo en memoria para que guarde los cambios
 
-    //infoArchivo->modificado = false; //Ya se hizo el flush, a menos que vuelva a modificarse estará en false
+    struct MyStructureMessage* msg = crear_mensaje();
+    
+    msg->INFOWorkerStorage.instruccion = FLUSH; //Con esto storage sabe que tiene que flushear el contenido y tamaño X de este file:tag
+    msg->query_name = string_duplicate(archivo->file);
+    msg->INFOWorkerStorage.tag = string_duplicate(archivo->tag);
+    msg->INFOWorkerStorage.tamanio = MEMORIA->tamanioPagina;
+    msg->INFOWorkerStorage.contenido = pagina->contenido;
+    enviar_struct(msg, fd_storage); //Lo mandamos
+    pagina->modificada = false; //ya lo flusheamos, cambiamos el bit de modificado
+
+    free(msg);
+
 }
 
-int obtenerIndice(t_list* lista, char* file, char* tag)
-{
-    for (int i = 0; i < list_size(lista); i++){
-        archivomodificado* comparado = list_get(lista, i);
-        if (strcmp(comparado->file, file) == 0 && strcmp(comparado->tag, tag) == 0){
-            return i; // Encuentro la posición
+void flushearArchivo(file_en_memoria* archivo){
+    //Recorro todas las paginas del archivo y las mando a flushear
+    pagina* paginaLeida = NULL;
+    
+
+    for(int i = 0; i < list_size(archivo->paginas) ; i++){
+        paginaLeida = list_get(archivo->paginas, i);
+        if(paginaLeida->modificada == true){
+            flushearPagina(paginaLeida, archivo);
         }
     }
-    return -1; // Si no se encontro
 }
 
-void agregarAModificar(t_list* lista, int indice){ //Cambiarle el nombre, no agrega a otra lista ni nada, solamente cambia el bool del que se debe modificar
-    archivomodificado* auxiliar;
-    auxiliar = list_get(lista, indice);
-    if(auxiliar != NULL) auxiliar->modificado = true;
+void ejecutarCREATE(struct MyStructureMessage* msg){
+    //Le mando a storage que se tiene que crear un file con nombre y tag:
+    enviar_struct(msg, fd_storage);
+
+    /*/Creo una tabla de paginas vacía para ese file:tag
+    file_en_memoria* archivo = malloc(sizeof(file_en_memoria));
+    archivo->file = string_duplicate(msg->query_name);
+    archivo->tag = string_duplicate(msg->INFOWorkerStorage.tag);
+    archivo->paginas = list_create(); //Todo esto se destruye al invocar la funcion de fin de memint
+    archivo->tamanio_total = 0;  //0 porque hasta ahora esta vacío
+    list_add(MEMORIA->filesActivos, archivo);
+    
+    MAL, como es bajo demanda ni tienen que estar en realidad, lo mismo pasa con tag.
+    La tabla de paginas aparecerá cuando haya que buscar alguna pagina de un file con obtenerPagina().
+    */
+
 }
 
-void liberarlista(t_list* modificaciones_pendientes){
-    int tamaniolista = list_size(modificaciones_pendientes), i;
-    archivomodificado* aux;
-    for(i=0; i<tamaniolista; i++){
-        aux = list_get(modificaciones_pendientes, i);
-        free(aux->file);
-        free(aux->tag);
-        free(aux);
-                
+void ejecutarTRUNCATE(struct MyStructureMessage* msg){
+    //Nuevamente se le manda un msg a storage, no se aclara que sucede si el tamaño no es multiplo del bloque (worker no se encarga de eso supongo)
+    enviar_struct(msg, fd_storage);
+
+    //Supongo que al ser paginación bajo demanda worker no tiene que hacer nada mas (¿ya que si ahora el file tiene mas paginas cuando haya segfault se va a actualizar?) CHECKEAR
+    
+}
+
+void ejecutarWRITE(struct MyStructureMessage* msg){
+    //Igual que en READ, hay que buscar primero si ya tenemos el FILE TAG en memoria, para eso obtenemos el n° de pagina y el offset a partir del cual se quiere escribir
+
+    int nro_pagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
+    int offset = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
+    
+    pagina* pag = obtenerPagina(msg->query_name, msg->INFOWorkerStorage.tag, nro_pagina);
+    if (!pag){
+        printf("Error al cargar página %d", nro_pagina);
+    }
+
+     
+    //Escribir la memoria (Si se cumplio el retardo entre la escritura o lectura anterior)
+    //Uso memcpy por ahora (No se si puede haber conflicto segun lo que haya en archivoQuery)
+    memcpy(pag->contenido + offset, msg->INFOWorkerStorage.contenido, strlen(msg->INFOWorkerStorage.contenido));
+
+    //Aplicar retardo de memoria
+
+    //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK
+
+    pag->modificada = true;
+    pag->bitUso = 1;
+
+}
+
+void ejecutarREAD(struct MyStructureMessage* msg){
+    // Tiene que buscar el archivo en la lista de filesactivos para saber si esta la pagina que quiero leer, si no esta va a tirar pagefault
+
+    //Obtenemos el n° pag para ir a buscarlo a la memoria
+    int nro_pagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
+    int offset = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
+    
+    pagina* pag = obtenerPagina(msg->query_name, msg->INFOWorkerStorage.tag, nro_pagina);
+    if (!pag){
+        printf("Error al cargar página %d", nro_pagina);
+    }
+
+    //Como se leyó, fue usada, cambio el bitUSO
+    pag->bitUso = 1;
+    
+    // Leer de la memoria (Si se cumplio el retardo entre la escritura o lectura anterior)
+    void* direccion_memoria = pag->contenido + offset;
+
+    // Aplicar retardo de memoria
+    
+    //Enviar los datos al Master
+    // enviar_datos_a_master(direccion_memoria, tamanio);
+}
+
+void ejecutarTAG(struct MyStructureMessage* msg){
+    //Mandamos a storage para que sepa que tiene que crear ese nuevo file:tag
+    enviar_struct(msg, fd_storage);
+
+    //No hay que hacer nada mas desde worker porque si creamos una tabla de paginas desde ya, dejaria de ser bajo demanda
+}
+
+void ejecutarCOMMIT(struct MyStructureMessage* msg){
+    //Le enviamos a storage el mensaje
+    enviar_struct(msg, fd_storage);
+
+    //Como no se haran mas cambios podemos eliminar el file:tag de memoria
+    ejecutarDELETE(msg); //Aca como instruccion == COMMIT no se le va a mandar una instruccion de borrar file:tag a storage
+
+}
+
+void ejecutarFLUSH(struct MyStructureMessage* msg){
+    //Agarro solamente el File:Tag recibido y le hago flush a toda la tabla de ese file:tag que tengo en memoria
+
+    //Busco donde esta ese file y tag en memoria (Extraído de la funcion buscarPaginaEnMemoria de memint)
+    for (int i=0; i < list_size(MEMORIA->filesActivos); i++){
+        file_en_memoria* archivoAFlushear = list_get(MEMORIA->filesActivos, i); //Temporal para ir haciendo las comparaciones
+        if (string_equals_ignore_case(archivoAFlushear->file, msg->query_name) && string_equals_ignore_case(archivoAFlushear->tag, msg->INFOWorkerStorage.tag)){
+            flushearArchivo(archivoAFlushear); //mando todo el archivo, flushear se encarga de leer todas las pags de ese archivo
+        }
+    }
+
+}
+
+void ejecutarDELETE(struct MyStructureMessage* msg){
+    //Le decimos a storage que se debe eliminar el file:tag que se indicó
+
+    if(msg->INFOWorkerStorage.instruccion == DELETE){ //Este if lo agregué para poder llamar a la funcion en ejecutarCOMMIT sin que le pida a storage borrarlo
+        enviar_struct(msg, fd_storage);
+    }
+    //Ahora eliminamos todas sus pags activas de memoria interna
+    //Busco donde esta ese file y tag en memoria (Extraído de ejecutarFlush)
+    for (int i = 0; i < list_size(MEMORIA->filesActivos); i++){
+        file_en_memoria* archivoAEliminar = list_get(MEMORIA->filesActivos, i);
+        if (string_equals_ignore_case(archivoAEliminar->file, msg->query_name) && 
+            string_equals_ignore_case(archivoAEliminar->tag, msg->INFOWorkerStorage.tag)){
+            for (int j = 0; j < list_size(archivoAEliminar->paginas); j++){ 
+                pagina* pagleida = list_get(archivoAEliminar->paginas, j);
+                if (pagleida->presente){
+                    MEMORIA->bitmap[pagleida->marco] = 0;
+                }
+                free(pagleida);
+            }
+
+            //Liberamos al archivo en sí
+            list_remove(MEMORIA->filesActivos, i);
+            list_destroy(archivoAEliminar->paginas);
+            free(archivoAEliminar->file);
+            free(archivoAEliminar->tag);
+            free(archivoAEliminar);
+            break;
+        }
     }
 }
 
+void ejecutarEND(){
+    //Termina el archivoQuery, hay que hacer flush de todo lo que tenga modificado = true
+    //Esta instruccion es agarrar todos los file tag que tengo en memoria y que tienen en cada pagina modificado = true para bajar esos cambios a disco (mandarselos a storage basicamente)
+    //Para hacer esto voy a usar la lista de filesActivos que tengo en memoria, y recorrer cada pagina a ver si fue modificada
+
+    file_en_memoria* fileLeido;
+
+    for (int i=0; i<list_size(MEMORIA->filesActivos) ; i++){ //Recordar que es una lista de structs file_en_memoria
+        fileLeido = list_get(MEMORIA->filesActivos,i);
+        flushearArchivo(fileLeido);
+    }
+
+    //Le Mandamos a master que terminó la query
+    struct MyStructureMessage* msg = crear_mensaje();
+    msg->request = END_QUERY;
+    enviar_struct(msg, fd_master);
+    free (msg);
+}
 
 
+
+struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todos los datos no solo la instruccion
+    buffer[strcspn(buffer, "\n")] = 0; // saca el salto de línea
+
+    //Usamos las commons para separar las instrucciones y los datos de archivoQuery
+    char** tokens = string_split(buffer, " ");
+    if (!tokens[0]) { string_array_destroy(tokens); return NULL; }
+
+    struct MyStructureMessage* msg = crear_mensaje();
+
+    //Entonces ahora dependiendo de cuantos espacios haya me quedó un array de cantEspacios+2 lugares
+
+    // Leemos la instruccion para meter al switch
+    if(string_equals_ignore_case(tokens[0], "CREATE")) msg->INFOWorkerStorage.instruccion = CREATE;
+    else if(string_equals_ignore_case(tokens[0], "TRUNCATE")) msg->INFOWorkerStorage.instruccion = TRUNCATE;
+    else if(string_equals_ignore_case(tokens[0], "WRITE")) msg->INFOWorkerStorage.instruccion = WRITE;
+    else if(string_equals_ignore_case(tokens[0], "READ")) msg->INFOWorkerStorage.instruccion = READ;
+    else if(string_equals_ignore_case(tokens[0], "TAG")) msg->INFOWorkerStorage.instruccion = TAG;
+    else if(string_equals_ignore_case(tokens[0], "COMMIT")) msg->INFOWorkerStorage.instruccion = COMMIT;
+    else if(string_equals_ignore_case(tokens[0], "FLUSH")) msg->INFOWorkerStorage.instruccion = FLUSH;
+    else if(string_equals_ignore_case(tokens[0], "DELETE")) msg->INFOWorkerStorage.instruccion = DELETE;
+    else if(string_equals_ignore_case(tokens[0], "END")) msg->INFOWorkerStorage.instruccion = END;
+    else {
+        printf("Instrucción desconocida: %s\n", tokens[0]);
+        string_array_destroy(tokens); return NULL;
+    }
+
+    if(msg->INFOWorkerStorage.instruccion == END){ //Si es end y no termina ahí va a empezar a hacer split de arrays que no hay y tira segfault
+        string_array_destroy(tokens);
+        return msg;
+    } 
+
+    // Se hace otro array con stringsplit para separar file de tag
+    char** filetag = string_split(tokens[1], ":");
+    msg->query_name = string_duplicate(filetag[0]); //Duplico por las dudas, para no mezclar los punteros del struct con las commons q capaz trae problemas cuando libero el array
+    msg->INFOWorkerStorage.tag = string_duplicate(filetag[1]);
+    string_array_destroy(filetag);
+    
+
+    //Los parámetros extra que no son file:tag, quedaron sin leer.
+    if (msg->INFOWorkerStorage.instruccion == TRUNCATE && tokens[2]) msg->INFOWorkerStorage.tamanio = atoi(tokens[2]);
+
+    if (msg->INFOWorkerStorage.instruccion == WRITE && tokens[2] && tokens[3]){
+        msg->INFOWorkerStorage.direccion = atoi(tokens[2]);
+        msg->INFOWorkerStorage.contenido = string_duplicate(tokens[3]);
+    }
+
+    if (msg->INFOWorkerStorage.instruccion == READ && tokens[2] && tokens[3]) {
+        msg->INFOWorkerStorage.direccion = atoi(tokens[2]);
+        msg->INFOWorkerStorage.tamanio = atoi(tokens[3]);
+    }
+
+    if (msg->INFOWorkerStorage.instruccion == TAG && tokens[2]) {
+        char** filetag_dest = string_split(tokens[2], ":");
+        msg->text = string_duplicate(filetag_dest[0]);
+        msg->INFOWorkerStorage.tagdestino  = string_duplicate(filetag_dest[1]);
+        string_array_destroy(filetag_dest);
+    }
+
+    string_array_destroy(tokens);
+
+    return msg;
+}
 
 void queryControl(char* nombreQuery){ 
 
@@ -133,6 +343,8 @@ void queryControl(char* nombreQuery){
     string_append(&nuevoPath, "/");
     string_append(&nuevoPath, nombreQuery);
     
+    char buffer[256];
+
     FILE* f = fopen(nuevoPath, "r");
     printf("%s\n", nuevoPath);
     
@@ -145,296 +357,66 @@ void queryControl(char* nombreQuery){
     
     printf("Archivo abierto exitosamente!\n");
     fflush(stdout);
-    
-    char buffer[256];
 
-    t_list* modificaciones_pendientes = list_create(); //Lista para ir agregando los archivos q se modificaron y los que no (Cuando termina la query hay que hacer flush de todo a lo q no se le hizo)
-    int indice = 0; //Necesario para obtener el indice del archivo modificado en la lista
-
-    struct MyStructureMessage* msg = crear_mensaje();
-        // request de worker a sotrage
-	msg->modulo_name = WORKER;
-	msg->response = OK;
-	msg->query_name = "FILE"; //Lo voy a usar en vez de como query_name como file_name
-	msg->INFOWorkerStorage.tag = "TAG";
-
-    t_paquete* paqInstrucciones = crear_paquete();
-    //El paquete siempre va a contener primero el nombre de la operación para que storage sepa qué esperar.
-    //si es write o read solamente llegara un int con el tamaño solicitado, si es tag llegara file y tag origen
-    //Además, la informacion se envía en exactamente el mismo orden que el documento de ejemplo
-
-    t_paquete* infoAMaster = crear_paquete();
-    archivomodificado* archivoAux; //Necesario para pasar informacion a las funciones
+    struct MyStructureMessage* msg;
 
     while (fgets(buffer, sizeof(buffer), f)) {
-        buffer[strcspn(buffer, "\n")] = 0;
+        msg = leerInstruccion(buffer); //devuelve msg para guardar la info que lee la funcion en algun lado y poder meterle todo al switch directo. Además como es posible que le mandemos esa info a storage puede servir
+        //Ya esta toda la información necesaria guardada en la estructura msg.
+        //RECORDAR: query_name es el nombre FILE, y text lo use para el FILEORIGEN que usa tag, para tag destino cree una nueva llamada tagdestino
+
+        //Para checkear si esta bien (Ademas de descomentar lo d abajo habria que comentar todo el switch o rompe xq no estan terminadas esas funcs)
+        /*printf("INSTRUCCION: %d\n" //(TIPO ENUM)
+        "FILE: %s\n"
+        "TAG: %s\n"
+        "TAMAÑO: %d\n"
+        "DIRECCION: %d\n"
+        "CONTENIDO: %s\n"
+        "FILEORIGEN (para TAG): %s\n"
+        "TAGDESTINO (para TAG): %s\n\n",
+        msg->INFOWorkerStorage.instruccion,
+        msg->query_name ? msg->query_name : "NULL",
+        msg->INFOWorkerStorage.tag ? msg->INFOWorkerStorage.tag : "NULL",
+        msg->INFOWorkerStorage.tamanio,
+        msg->INFOWorkerStorage.direccion,
+        msg->INFOWorkerStorage.contenido ? msg->INFOWorkerStorage.contenido : "NULL",
+        msg->text ? msg->text : "NULL",
+        msg->INFOWorkerStorage.tagdestino ? msg->INFOWorkerStorage.tagdestino : "NULL");*/
+
         
-        char *cmd = strtok(buffer, " ");
-        if (!cmd) continue; //continue manda al final del while (Si no encuentra comando, lee la linea siguiente del archivoQuery)
-        
-        if (strcmp(cmd, "CREATE") == 0) {
-            char *arg = strtok(NULL, ":"); //Las llamadas posteriores de strtok usan NULL porque es como fread, guarda donde quedó cuando terminó
-            if (arg) {
-                strtok(arg, ":");
-                char* tag = strtok(NULL, ":");
-                
-                
-                
-                if (tag) {
+        switch (msg->INFOWorkerStorage.instruccion) {
+            case CREATE:  {ejecutarCREATE(msg);   break;}
+            case TRUNCATE:{ejecutarTRUNCATE(msg); break;}
+            case WRITE:   {ejecutarWRITE(msg);    break;}
+            case READ:    {ejecutarREAD(msg);     break;}
+            case TAG:     {ejecutarTAG(msg);      break;}
+            case COMMIT:  {ejecutarCOMMIT(msg);   break;}
+            case FLUSH:   {ejecutarFLUSH(msg);    break;}
+            case DELETE:  {ejecutarDELETE(msg);   break;}
+            case END:     {ejecutarEND();         break;}
+            default:      {break;}
+        }
 
-                    printf("CREATE tag: %s\n", tag);
-
-                    msg->INFOWorkerStorage.instruccion = CREATE;
-                    msg->query_name = arg;
-                    msg->INFOWorkerStorage.tag = tag;
-
-                    enviar_struct(msg, fd_storage);
-
-                }
-
+        //Libero todo lo que tuve que duplicar en la funcion leer (son todos tipo char* (file, tag, contenido, filedestino, tagdestino) )
+        if (msg->INFOWorkerStorage.instruccion != END){
+            free(msg->query_name); //file
+            free(msg->INFOWorkerStorage.tag); //tag
+            //Si libera algo que no se modifico tira error asi que solamente lo libero en estos casos
+            if(msg->INFOWorkerStorage.instruccion == WRITE) free(msg->INFOWorkerStorage.contenido); //contenido
+            if(msg->INFOWorkerStorage.instruccion == TAG){
+                free(msg->text); //filedestino
+                free(msg->INFOWorkerStorage.tagdestino); //tagdestino
             }
         }
-        else if (strcmp(cmd, "TRUNCATE") == 0) {
-            char *tabla_completa = strtok(NULL, " ");
-            char *tam = strtok(NULL, " ");
-            
-            if (tabla_completa && tam) {
-                char *tabla_copia = string_duplicate(tabla_completa);
-                char *primera_parte = strtok(tabla_copia, ":");
-                char *tag = strtok(NULL, ":");
-                
-                if (tag) {
-                    int tamanio = atoi(tam);
-                    printf("TRUNCATE tag: %s, tamaño: %d\n", tag, tamanio);
-
-                    msg->INFOWorkerStorage.instruccion = TRUNCATE;
-                    msg->query_name = primera_parte;
-                    msg->INFOWorkerStorage.tag = tag;
-                    msg->INFOWorkerStorage.tamanio = tamanio;
-
-                    enviar_struct(msg, fd_storage);     
-
-                }
-                
-                free(tabla_copia);
-            }
-        }  
-        else if (strcmp(cmd, "WRITE") == 0) {
-            char *tabla = strtok(NULL, " ");
-            char *direccion = strtok(NULL, " ");
-            char *contenido = strtok(NULL, " ");
-            
-            if (tabla && direccion && contenido) {
-                char *tabla_copia = string_duplicate(tabla);
-                char *primera = strtok(tabla_copia, ":");
-                char *tag = strtok(NULL, ":");
-                
-                if (tag) {
-                    int dir = atoi(direccion);
-                    printf("WRITE tag: %s, dir: %d, contenido: %s\n", tag, dir, contenido);
-
-                    msg->INFOWorkerStorage.instruccion = WRITE;
-                    msg->query_name = primera;
-                    msg->INFOWorkerStorage.tag = tag;
-                    msg->INFOWorkerStorage.direccion = dir;
-                    msg->INFOWorkerStorage.contenido = contenido;
-                    //solamente debe mandar mensaje si no alcanzaron las paginas
-                    /*
-                    if(pDisponibles < nbytes){
-                        int tamanio = nbytes - disponibles;
-                        msg->INFOWorkerStorage.tamanio = tamanio
-                        enviar_struct(msg, fd_storage);
-
-                        //Ahora debe esperar a que le llegue esa memoria de storage
-
-                        recibir_operacion(fd_storage)
-                    }
-                    */
-                }
-                
-                free(tabla_copia);
-            }
-        }
-        else if (strcmp(cmd, "FLUSH") == 0) {
-            char *arg = strtok(NULL, ":");
-            if (arg) {
-                strtok(arg, ":");
-                char* tag = strtok(NULL, ":");
-                if (tag) {
-                    printf("FLUSH tag: %s\n", tag);
-
-                    msg->INFOWorkerStorage.instruccion = FLUSH;
-                    msg->query_name = arg;
-                    msg->INFOWorkerStorage.tag = tag;
-
-                    ejecutarFLUSH();
-
-                    //no le manda nada a storage pero cambie el msg por si sirve para otra cosa
-                }
-
-            }
-        }
-        else if (strcmp(cmd, "COMMIT") == 0) {
-            char *arg = strtok(NULL, ":");
-            if (arg) {
-                strtok(arg, ":");
-                char* tag = strtok(NULL, ":");
-                if (tag) {
-                    printf("COMMIT tag: %s\n", tag);
-
-                    //Antes de un commit debe hacerse un flush por consigna
-                    
-                    ejecutarFLUSH();
-
-                    //agrego al mensaje la info
-                    msg->INFOWorkerStorage.instruccion = COMMIT;
-                    msg->query_name = arg;
-                    msg->INFOWorkerStorage.tag = tag;
-                    enviar_struct(msg, fd_storage);
-                }
-
-            }
-        }
-        else if (strcmp(cmd, "READ") == 0) {
-            char *tabla = strtok(NULL, " ");
-            char *direccion = strtok(NULL, " ");
-            char *bytes = strtok(NULL, " ");
-            
-            if (tabla && direccion && bytes) {
-                char *tabla_copia = string_duplicate(tabla);
-                char *primera = strtok(tabla_copia, ":");
-                char *tag = strtok(NULL, ":");
-                
-                if (tag) {
-                    int dir = atoi(direccion);
-                    int nbytes = atoi(bytes);
-                    printf("READ tag: %s, dir: %d, bytes: %d\n", tag, dir, nbytes);
-
-
-                    msg->INFOWorkerStorage.instruccion = READ;
-                    msg->query_name = primera;
-                    msg->INFOWorkerStorage.tag = tag;
-                    msg->INFOWorkerStorage.direccion = dir;
-                    msg->INFOWorkerStorage.tamanio = nbytes;
-                    
-
-                    /*
-                    //mandarle mensaje al worker si no alcanzaron las paginas:
-
-                    if(pDisponibles < nbytes){
-                        int tamanio = nbytes - disponibles;
-                        msg->INFOWorkerStorage.tamanio = tamanio
-                        enviar_struct(msg, fd_storage);
-
-                        //Ahora debe esperar a que le llegue esa memoria de storage
-
-                        recibir_operacion(fd_storage)
-                    }
-                    */
-
-                    //esta instrucción le envía info a master y a storage. Falta el storage
-                    
-                }
-                
-
-                
-                free(tabla_copia);
-            }
-        }
-        else if (strcmp(cmd, "TAG") == 0) {
-            char *origen = strtok(NULL, " ");
-            char *destino = strtok(NULL, " ");
-            
-            if (origen && destino) {
-                char *origen_copia = string_duplicate(origen);
-                char *destino_copia = string_duplicate(destino);
-                
-                char* file_origen = strtok(origen_copia, ":");
-                char *tag_origen = strtok(NULL, ":");
-                
-                char* file_destino = strtok(destino_copia, ":");
-                char *tag_destino = strtok(NULL, ":");
-                
-                if (tag_origen && tag_destino) {
-                    printf("TAG origen: %s, destino: %s\n", tag_origen, tag_destino);
-
-                    //mando al storage solo file y tag origen
-                    msg->INFOWorkerStorage.instruccion = TAG;
-                    msg->query_name = file_origen;
-                    msg->INFOWorkerStorage.tag = tag_origen;
-                    enviar_struct(msg, fd_storage);
-                    
-                }
-                
-                free(origen_copia);
-                free(destino_copia);
-            }
-        }
-        else if (strcmp(cmd, "DELETE") == 0) {
-            char *tabla = strtok(NULL, " ");
-            
-            if (tabla) {
-                char *tabla_copia = string_duplicate(tabla);
-                char *primera = strtok(tabla_copia, ":");
-                char *tag = strtok(NULL, ":");
-                
-                if (tag) {
-                    printf("DELETE tag: %s\n", tag);
-
-                    //agrego al msg el file y tag para que storage lo borre
-                    msg->INFOWorkerStorage.instruccion = DELETE;
-                    msg->query_name = primera;
-                    msg->INFOWorkerStorage.tag = tag;
-                    enviar_struct(msg, fd_storage);
-                }
-                
-                free(tabla_copia);
-            }
-        }
-        else if (strcmp(cmd, "END") == 0) {
-            printf("[END]\n");
-
-            //Termina el archivoQuery, hay que hacer flush de todo lo que tenga modificado = true
-
-            int tamaniolista = list_size(modificaciones_pendientes), i;
-
-            msg->INFOWorkerStorage.instruccion = END;
-            msg->request = END_QUERY;
-
-            for(i=0; i<tamaniolista; i++){
-                archivoAux = list_get(modificaciones_pendientes, i);
-                if(archivoAux->modificado == true){
-                 ejecutarFLUSH();
-                }
-            }
-
-            break;
-        }
-        else {
-            printf("Comando desconocido: %s\n", cmd);
-        }
+        free(msg);
     }
+
+    
 
     fclose(f);
     free(nuevoPath);
     free(pcString);
-    liberarlista(modificaciones_pendientes); //Libera todos los archivosmodificados que hicieron malloc
-    list_destroy(modificaciones_pendientes);
     //free(MEMORIA->Memoria);
+    //free(MEMORIA);
 }
 
-
-
-//Defini unos structs en el worker.h para la memoria
-//Capaz conviene o armar una lista con cada file:tag para saber cantidad de paginas o directamente agregarlo al struct
-
-/*void inicializarMemoriaInterna (){
-    MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
-
-    //Cuando crea la conexión con storage recibe el tamaño de página.
-    //MEMORIA->tamanioPagina = *info*
-
-    t_list* listaPaginas = list_create();
-
-        
-}*/
