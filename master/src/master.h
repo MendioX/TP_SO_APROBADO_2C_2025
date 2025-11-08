@@ -3,6 +3,8 @@
 
 
 #include <utils/utils.h>
+#include <errno.h>
+
 
 typedef struct {
     int id;
@@ -34,6 +36,8 @@ typedef struct{
     char* archivo_query;
     query_state_t estado;
     int aging_counter;
+    int pc;
+    int fd; // lo ponemos para saber a donde mandar el response cuando tengamos novedades
 } query;
 
 extern t_list* lista_workers;
@@ -66,15 +70,31 @@ void * hilo_conexiones(); // este hilo atiende las nuevas conexiones, identifica
 
 void * hilo_planificacion(); // hilo que se activa una vez que tenemos querys y workers conectados 
 
+void * hilo_aging();
+
+void* hilo_response_worker(void* fd_worker_ptr);
+
+void* hilo_monitor_conexiones(void* _);
 
 void planificar_fifo();
 
 void planificar_prioridades();
 
-void asignar_a_worker( query* q_element_exec);
+void asignar_a_worker_fifo( query* q_element_exec);
 
-void enviar_query_a_worker(int fd_worker, query* q_element_exec);
+void asignar_a_worker_prio();
+
+void enviar_query_a_worker(worker* worker_element, query* q_element_exec);
 
 void update_master_structs(int query_id, int fd_worker);
+
+void aumentar_prioridades();
+
+worker desalojar_worker();
+
+query* obtener_query_mayor_prioridad(t_queue* q_ready); 
+
+query* obtener_query_menor_prioridad(t_queue* q_exec); 
+bool _esta_libre(void* elem);
 
 #endif
