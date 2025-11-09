@@ -8,6 +8,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdbool.h>
+#include <commons/bitarray.h>
+#include <sys/mman.h>
 
 
 
@@ -26,14 +28,47 @@ extern char* archivo_config;
 
 void iniciar_config();
 
+void iniciar_superbloque();
+
+void inicializar_fz_nuevo();
+
+void eliminar_bitmap_anterior();
+
+void eliminar_blocks_hash_index_anterior();
+
+void eliminar_physical_blocks_anterior();
+
+void eliminar_files_anterior();
+
+void eliminar_archivo(char* path);
+
+void eliminar_carpeta(char* path);
+
+void crear_bitmap();
+
+void crear_blocks_hash_index();
+
+void crear_directorio_physical_blocks();
+
+void crear_directorio_files();
+
+void crear_initial_file();
+
+void crear_initial_file_tag();
+
+void crear_initial_file_tag_arch_metadata();
+
+void crear_initial_file_tag_carp_log_blocks();
+
+void crear_bloque_fisico_0000();
 
 void* atender_peticiones(void* fd_cliente_conectado);
-void inicializar_file_system();
+//void inicializar_file_system();
 
-void crear_punto_de_montaje();
-void crear_physical_blocks_path();
-void crear_files_path();
+//void crear_punto_de_montaje();
+//void crear_files_path();
 void verificar_dir(char* path);
+
 bool existe_dir(const char* path);
 void* hilo_server();
 
