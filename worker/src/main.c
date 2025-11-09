@@ -17,50 +17,51 @@ int main(int argc, char* argv[]) {
 
 
             
-            identificar_modulo(argc, argv, &modulo_config,1);
+    identificar_modulo(argc, argv, &modulo_config,1);
 
-            char * aux_id_worker;
-            identificar_modulo(argc, argv, &aux_id_worker,2);
+    char * aux_id_worker;
+    identificar_modulo(argc, argv, &aux_id_worker,2);
 
-            id_worker = atoi(aux_id_worker);
+    id_worker = atoi(aux_id_worker);
 
-            char nombre_log[64];
-            char nombre_modulo[64];
+    char nombre_log[64];
+    char nombre_modulo[64];
 
-            sprintf(nombre_log, "worker_%s.log", aux_id_worker);
-            sprintf(nombre_modulo, "WORKER_%s ", aux_id_worker);
+    sprintf(nombre_log, "worker_%s.log", aux_id_worker);
+    sprintf(nombre_modulo, "WORKER_%s ", aux_id_worker);
 
-            inicializar_log( &worker_log , nombre_log, nombre_modulo);
-
-
-            iniciar_config();
-
-            fd_master = crear_conexion(IP_MASTER , PUERTO_MASTER);
-            fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
+    inicializar_log( &worker_log , nombre_log, nombre_modulo);
 
 
-            struct MyStructureMessage* msg = crear_mensaje();
+    iniciar_config();
 
-            msg->message_code = COD_1;
-            msg->modulo_name = WORKER;
-            msg->request = HANDSHAKE;
-            msg->response = OK;
-            msg->text = "SOY UN WORKER";
-    
-            // request
-            enviar_struct(msg,fd_master);
+    fd_master = crear_conexion(IP_MASTER , PUERTO_MASTER);
+    fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
 
-            //Cuando hacen handshake con storage debe recibir un tamaño de página que va a utilizar la memoria interna.
-            enviar_struct(msg,fd_storage);
-    
 
-            
-            pthread_t t_worker;
+    struct MyStructureMessage* msg = crear_mensaje();
 
-                pthread_create(&t_worker, NULL, worker_main, NULL);
+    msg->message_code = COD_1;
+    msg->modulo_name = WORKER;
+    msg->request = HANDSHAKE;
+    msg->response = OK;
+    msg->text = "SOY UN WORKER";
 
-                pthread_detach(t_worker);	
-                pthread_exit(NULL);
+    // request
+    enviar_struct(msg,fd_master);
+
+    //Cuando hacen handshake con storage debe recibir un tamaño de página que va a utilizar la memoria interna.
+    enviar_struct(msg,fd_storage);
+    //recibirstruct(msg, fd_storage); 
+    //MEMORIA->tamanioPagina = msg->INFOworkerStorage.tamanio;
+
+
+    pthread_t t_worker;
+
+    pthread_create(&t_worker, NULL, worker_main, NULL);
+
+    pthread_detach(t_worker);	
+    pthread_exit(NULL);
                 
     return 0;
 }

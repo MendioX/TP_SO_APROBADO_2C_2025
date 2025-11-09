@@ -34,11 +34,15 @@ void iniciar_config()
 
 void *worker_main() {
 
-    log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK");
+    pthread_t hiloEjecucion;
+    ejecutando = false;
+
+    log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK, inicializada memoria intera");
+    inicializarMemoriaInterna();
 
     while (true)
     {
-        /* code */
+        
 
 
         int cod_op= recibir_operacion(fd_master);
@@ -51,13 +55,23 @@ void *worker_main() {
         case PAQUETE:
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-            // int pc= recibido->pc;
+            programCounter = recibido->pc;
 
             if (recibido->modulo_name == MASTER)
             {
-                /* code */
-                log_info(worker_log,"PC RECIBIDO: %s", recibido->query_name);   
-                queryControl(recibido->query_name); 
+                if(recibido->request == INIT_QUERY){
+                    log_info(worker_log,"QUERY RECIBIDA: %s", recibido->query_name);  
+
+                    if(ejecutando == false){
+                        pthread_create(&hiloEjecucion, NULL, (void*)queryControl, recibido->query_name);
+                        pthread_detach(hiloEjecucion);
+                        free(recibido);
+                    } else {
+                        log_info(worker_log, "Quiso iniciarse una query pero no se desalojo o termino la anterior, rechazando solicitud")
+                    }
+                }
+
+                if(recibido->request == END_QUERY) interrumpido = true;
 
             }
         
@@ -69,11 +83,9 @@ void *worker_main() {
         default:
             break;
         }
-
-    
     }
-    
 
+    finalizarMemoriaInterna();
 }
 
 void flushearPagina(pagina* pagina, file_en_memoria* archivo){
@@ -85,7 +97,12 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
     msg->query_name = string_duplicate(archivo->file);
     msg->INFOWorkerStorage.tag = string_duplicate(archivo->tag);
     msg->INFOWorkerStorage.tamanio = MEMORIA->tamanioPagina;
-    msg->INFOWorkerStorage.contenido = pagina->contenido;
+
+    //Tengo que hacer aritmetica de punteros, a la pagina le saco el marco, lo multiplico por tam pagina. Esa es la base
+    //Todo el recorrido va a ser tamaño de pagina, que esta guardado en msg->info->tamanio
+
+    msg->INFOWorkerStorage.contenido = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
+
     enviar_struct(msg, fd_storage); //Lo mandamos
     pagina->modificada = false; //ya lo flusheamos, cambiamos el bit de modificado
 
@@ -100,11 +117,13 @@ void flushearArchivo(file_en_memoria* archivo){
 
     for(int i = 0; i < list_size(archivo->paginas) ; i++){
         paginaLeida = list_get(archivo->paginas, i);
-        if(paginaLeida->modificada == true){
+        if(paginaLeida->presente == true && paginaLeida->modificada == true){
             flushearPagina(paginaLeida, archivo);
         }
     }
 }
+
+//-----------------------------------------------------Instrucciones--------------------------------------------------------
 
 void ejecutarCREATE(struct MyStructureMessage* msg){
     //Le mando a storage que se tiene que crear un file con nombre y tag:
@@ -121,15 +140,16 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
     MAL, como es bajo demanda ni tienen que estar en realidad, lo mismo pasa con tag.
     La tabla de paginas aparecerá cuando haya que buscar alguna pagina de un file con obtenerPagina().
     */
-
+   log_info(worker_log, "## Query <%s>: - Instrucción realizada: <CREATE>", loguearNombreQuery);
+    if(interrumpido == true) ejecutarEND();
 }
 
 void ejecutarTRUNCATE(struct MyStructureMessage* msg){
     //Nuevamente se le manda un msg a storage, no se aclara que sucede si el tamaño no es multiplo del bloque (worker no se encarga de eso supongo)
     enviar_struct(msg, fd_storage);
-
-    //Supongo que al ser paginación bajo demanda worker no tiene que hacer nada mas (¿ya que si ahora el file tiene mas paginas cuando haya segfault se va a actualizar?) CHECKEAR
     
+    log_info(worker_log, "## Query <%s>: - Instrucción realizada: <TRUNCATE>", loguearNombreQuery);
+    if(interrumpido == true) ejecutarEND();
 }
 
 void ejecutarWRITE(struct MyStructureMessage* msg){
@@ -144,17 +164,28 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
     }
 
      
-    //Escribir la memoria (Si se cumplio el retardo entre la escritura o lectura anterior)
+    //Escribir la memoria
     //Uso memcpy por ahora (No se si puede haber conflicto segun lo que haya en archivoQuery)
-    memcpy(pag->contenido + offset, msg->INFOWorkerStorage.contenido, strlen(msg->INFOWorkerStorage.contenido));
+    memcpy(MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, msg->INFOWorkerStorage.contenido, strlen(msg->INFOWorkerStorage.contenido));
+
+    //Para loguear esto voy a tener que hacer un string sino el %s rompe
+    char contenidoEscrito[strlen(msg->INFOWorkerStorage.contenido) + 1];
+    memcpy(contenidoEscrito, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, strlen(msg->INFOWorkerStorage.contenido));
+    contenidoEscrito[strlen(msg->INFOWorkerStorage.contenido)] = '\0';
+
+    log_info(worker_log, "## Query <%s>: - Instrucción realizada: <WRITE>", loguearNombreQuery);
+    log_info(worker_log, "## Query <%s>: Acción: <ESCRIBIR> - Dirección Física: <%d> - Valor: <%s>", loguearNombreQuery, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, contenidoEscrito);
 
     //Aplicar retardo de memoria
+    usleep(RETARDO_MEMORIA);
 
     //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK
 
     pag->modificada = true;
     pag->bitUso = 1;
 
+    
+    if(interrumpido == true) ejecutarEND();
 }
 
 void ejecutarREAD(struct MyStructureMessage* msg){
@@ -172,13 +203,27 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     //Como se leyó, fue usada, cambio el bitUSO
     pag->bitUso = 1;
     
-    // Leer de la memoria (Si se cumplio el retardo entre la escritura o lectura anterior)
-    void* direccion_memoria = pag->contenido + offset;
+    //Creo el msj para master
+    struct MyStructureMessage* msg1 = crear_mensaje(); //Para enviarle a master lo leido
+    msg1->message_code = COD_1;
 
+    // Leer de la memoria
+    void* memoriaLeida = malloc(msg->INFOWorkerStorage.tamanio);
+    memcpy(memoriaLeida, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+ offset, msg->INFOWorkerStorage.tamanio);
+    msg1->INFOWorkerStorage.contenido = memoriaLeida;
     // Aplicar retardo de memoria
+    usleep(RETARDO_MEMORIA);
+
+    log_info(worker_log, "## Query <%s>: - Instrucción realizada: <READ>", loguearNombreQuery);
+    log_info(worker_log,"Query <%s>: Acción: <LEER> - Dirección Física: <%d> - Valor: <%s>", loguearNombreQuery, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+ offset, memoriaLeida);
     
     //Enviar los datos al Master
-    // enviar_datos_a_master(direccion_memoria, tamanio);
+    enviar_struct(msg1, fd_master);
+    free(msg1->INFOWorkerStorage.contenido);
+    free(msg1);
+
+    
+    if(interrumpido == true) ejecutarEND();
 }
 
 void ejecutarTAG(struct MyStructureMessage* msg){
@@ -186,6 +231,8 @@ void ejecutarTAG(struct MyStructureMessage* msg){
     enviar_struct(msg, fd_storage);
 
     //No hay que hacer nada mas desde worker porque si creamos una tabla de paginas desde ya, dejaria de ser bajo demanda
+    log_info(worker_log, "## Query <%s>: - Instrucción realizada: <TAG>", loguearNombreQuery);
+    if(interrumpido == true) ejecutarEND();
 }
 
 void ejecutarCOMMIT(struct MyStructureMessage* msg){
@@ -195,6 +242,8 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
     //Como no se haran mas cambios podemos eliminar el file:tag de memoria
     ejecutarDELETE(msg); //Aca como instruccion == COMMIT no se le va a mandar una instruccion de borrar file:tag a storage
 
+    log_info(worker_log, "## Query <%s>: - Instrucción realizada: <COMMIT>", loguearNombreQuery);
+    if(interrumpido == true) ejecutarEND();
 }
 
 void ejecutarFLUSH(struct MyStructureMessage* msg){
@@ -208,6 +257,8 @@ void ejecutarFLUSH(struct MyStructureMessage* msg){
         }
     }
 
+    log_info(worker_log, "## Query <%s>: - Instrucción realizada: <FLUSH>", loguearNombreQuery);
+    if(interrumpido == true) ejecutarEND();
 }
 
 void ejecutarDELETE(struct MyStructureMessage* msg){
@@ -226,6 +277,9 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
                 pagina* pagleida = list_get(archivoAEliminar->paginas, j);
                 if (pagleida->presente){
                     MEMORIA->bitmap[pagleida->marco] = 0;
+                    pagleida->presente = false; //Para mi es redundante, total se va a eliminar, pero por las dudas
+
+                    log_info(worker_log, "Query <%s>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearNombreQuery, pagleida->marco, archivoAEliminar->file, archivoAEliminar->tag);
                 }
                 free(pagleida);
             }
@@ -239,6 +293,9 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
             break;
         }
     }
+
+    log_info(worker_log, "## Query <%s>: - Instrucción realizada: <DELETE>", loguearNombreQuery);
+    if(interrumpido == true) ejecutarEND();
 }
 
 void ejecutarEND(){
@@ -253,14 +310,23 @@ void ejecutarEND(){
         flushearArchivo(fileLeido);
     }
 
-    //Le Mandamos a master que terminó la query
+    //Le Mandamos a master que terminó la query (si fue por desalojo tambien le mandamos la linea en la que quedamos)
     struct MyStructureMessage* msg = crear_mensaje();
+    msg->message_code = COD_1; //Si termino realmente porque llego al final del archivo le mando COD_1
+    if(interrumpido == true){
+        msg->message_code = COD_2; //Si termino porque fue desalojada le mando COD_2 (no se si sirve esta diferenciacion)
+        msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera
+        desalojado = true;
+        log_info(worker_log, "## Query <%s>: Desalojada por pedido del Master", loguearNombreQuery);
+    }
     msg->request = END_QUERY;
     enviar_struct(msg, fd_master);
     free (msg);
+    ejecutando = false;
+    if(interrumpido == false) log_info(worker_log, "## Query <%s>: - Instrucción realizada: <END>", loguearNombreQuery);
 }
 
-
+//-------------------------------------------------Fin Instrucciones--------------------------------------------------------
 
 struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todos los datos no solo la instruccion
     buffer[strcspn(buffer, "\n")] = 0; // saca el salto de línea
@@ -293,7 +359,7 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
         return msg;
     } 
 
-    // Se hace otro array con stringsplit para separar file de tag
+    // Hago otro array con stringsplit para separar file de tag
     char** filetag = string_split(tokens[1], ":");
     msg->query_name = string_duplicate(filetag[0]); //Duplico por las dudas, para no mezclar los punteros del struct con las commons q capaz trae problemas cuando libero el array
     msg->INFOWorkerStorage.tag = string_duplicate(filetag[1]);
@@ -320,16 +386,18 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
         string_array_destroy(filetag_dest);
     }
 
+    log_info(worker_log, "## Query <%s>: FETCH - Program Counter: <%d> - <%s>", loguearNombreQuery, lineaActual, tokens[0]);
     string_array_destroy(tokens);
 
     return msg;
 }
 
 void queryControl(char* nombreQuery){ 
-
+    ejecutando = true;
+    loguearNombreQuery = nombreQuery;
     
     /*NO LO PUDE HACER FUNCIONAR CON ESTO
-    int pc = 1; 
+    int pc = 0; 
     char* pcString = string_itoa(pc);
     char* nuevoPath = string_duplicate(path);
     // path + ruta
@@ -342,7 +410,11 @@ void queryControl(char* nombreQuery){
     char* nuevoPath = string_duplicate(PATH_SCRIPTS);
     string_append(&nuevoPath, "/");
     string_append(&nuevoPath, nombreQuery);
-    
+
+    log_info(worker_log, "## Query <%s>: Se recibe la Query. El path de operaciones es: <%s>", loguearNombreQuery, nuevoPath);
+
+    lineaActual = 0; //Este si siempre empezaría en 0 cuando se ejecuta la query x primera vez, ejecuta instrucc solo si coincide con PC
+
     char buffer[256];
 
     FILE* f = fopen(nuevoPath, "r");
@@ -361,28 +433,16 @@ void queryControl(char* nombreQuery){
     struct MyStructureMessage* msg;
 
     while (fgets(buffer, sizeof(buffer), f)) {
+        
+        if(desalojado == true) return;
+        
         msg = leerInstruccion(buffer); //devuelve msg para guardar la info que lee la funcion en algun lado y poder meterle todo al switch directo. Además como es posible que le mandemos esa info a storage puede servir
         //Ya esta toda la información necesaria guardada en la estructura msg.
         //RECORDAR: query_name es el nombre FILE, y text lo use para el FILEORIGEN que usa tag, para tag destino cree una nueva llamada tagdestino
 
-        //Para checkear si esta bien (Ademas de descomentar lo d abajo habria que comentar todo el switch o rompe xq no estan terminadas esas funcs)
-        /*printf("INSTRUCCION: %d\n" //(TIPO ENUM)
-        "FILE: %s\n"
-        "TAG: %s\n"
-        "TAMAÑO: %d\n"
-        "DIRECCION: %d\n"
-        "CONTENIDO: %s\n"
-        "FILEORIGEN (para TAG): %s\n"
-        "TAGDESTINO (para TAG): %s\n\n",
-        msg->INFOWorkerStorage.instruccion,
-        msg->query_name ? msg->query_name : "NULL",
-        msg->INFOWorkerStorage.tag ? msg->INFOWorkerStorage.tag : "NULL",
-        msg->INFOWorkerStorage.tamanio,
-        msg->INFOWorkerStorage.direccion,
-        msg->INFOWorkerStorage.contenido ? msg->INFOWorkerStorage.contenido : "NULL",
-        msg->text ? msg->text : "NULL",
-        msg->INFOWorkerStorage.tagdestino ? msg->INFOWorkerStorage.tagdestino : "NULL");*/
-
+        if(lineaActual < programCounter){
+            continue;
+        }
         
         switch (msg->INFOWorkerStorage.instruccion) {
             case CREATE:  {ejecutarCREATE(msg);   break;}
@@ -412,7 +472,7 @@ void queryControl(char* nombreQuery){
     }
 
     
-
+    lineaActual++;
     fclose(f);
     free(nuevoPath);
     free(pcString);
