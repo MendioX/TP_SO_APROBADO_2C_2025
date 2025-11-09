@@ -32,6 +32,7 @@ typedef enum
 {
     MENSAJE,
 	PAQUETE,
+    DESCONEXION,
 	
 }op_code;
 
@@ -78,7 +79,9 @@ typedef enum
     INIT_QUERY,
     RUN_QUERY,
     END_QUERY,
-    RTA_STORAGE
+    DATA_READ,
+    RTA_STORAGE,
+    INTERRUPT,
     
     
 }REQUEST;
@@ -116,6 +119,7 @@ typedef struct
     char* contenido;
 
 }comunicacionWorkerStorage;
+
 struct MyStructureMessage {
     
     MESSAGE_CODE message_code;
