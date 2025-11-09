@@ -212,7 +212,7 @@ void planificar_fifo() {
         queue_push(q_exec, q_element);
         pthread_mutex_unlock(&mutex_exec);
 
-        asignar_a_worker(q_element);
+        asignar_a_worker_fifo(q_element);
     }
 }
 
@@ -373,9 +373,7 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 		msg->response = OK;
 		msg->text = "Dispatch de Query";
 		msg->query_name = strdup(q_element_exec->archivo_query); // aca va el path de la query
-		// msg->query_prioridad = q_element_exec->prioridad;
 		enviar_struct(msg,worker_element->fd);
-		// request
 
 		worker* worker_copy = malloc(sizeof(worker));
 		*worker_copy = *worker_element; // copia por valor toda la estructura
@@ -385,7 +383,6 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 		pthread_create(&thread_id_server, NULL, hilo_response_worker, worker_copy);
 		pthread_detach(thread_id_server);
 
-		// enviar_struct(msg,fd_worker);
 		
 
 }
@@ -521,6 +518,7 @@ void* hilo_response_worker(void* arg){
 				case END_QUERY:
 					/* Codigo para finalizar QUERY */
 
+                    update_by_end(w->query_asignada);
 					
 					return;
 
@@ -528,13 +526,14 @@ void* hilo_response_worker(void* arg){
 				case DATA_READ:
 					/* Codigo para DATA_READ, leer data y reenviarla al query_control correspondiente*/
 
+                    update_by_data_read(w->query_asignada , msj_recibido->text);
 
 				break;
 
 				case INTERRUPT:
 				// recuperamos el PC, el ID de QUERY , la sacamos de la Q de exec y la movemos a Ready
 				// hacer post a sem ready, marcar worker como libre.
-
+                    update_by_interrupt(w->query_asignada, msj_recibido->text );
 				break;
 
 				
@@ -679,11 +678,136 @@ void update_by_disconnect_worker(int id_query) {
 }
 
 
-void update_by_end(int id_query){}
+void update_by_end(int id_query){
 
-void update_by_interrupt (int id_query){}
+        pthread_mutex_lock(&mutex_exec);
+    query* q_found = NULL;
+    int size = queue_size(q_exec);
 
-void update_by_data_read (int id_query){}
+    // Buscar la query en EXEC
+    for (int i = 0; i < size; i++) {
+        query* q = queue_pop(q_exec);
+        if (q->id == id_query) {
+            q_found = q;
+        } else {
+            queue_push(q_exec, q); // la devolvemos si no es la que buscamos
+        }
+    }
+    pthread_mutex_unlock(&mutex_exec);
+
+    if (!q_found) {
+        log_warning(master_log, "No se encontró la query con ID=%d en EXEC.", id_query);
+        return;
+    }
+
+    // Mover la query a EXIT
+    pthread_mutex_lock(&mutex_exit);
+    q_found->estado = STATE_EXIT;
+    queue_push(q_exit, q_found);
+    pthread_mutex_unlock(&mutex_exit);
+
+    // Marcar el worker que la ejecutaba como libre
+    pthread_mutex_lock(&mutex_workers);
+    for (int i = 0; i < list_size(lista_workers); i++) {
+        worker* w = list_get(lista_workers, i);
+        if (w->query_asignada == id_query) {
+            w->libre = true;
+            w->query_asignada = -1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_workers);
+
+    // Enviar mensaje al QUERY correspondiente informando finalización
+    pthread_mutex_lock(&mutex_conexiones);
+    conexion_t* conn = dictionary_get(conexiones, string_itoa(id_query));
+    pthread_mutex_unlock(&mutex_conexiones);
+
+    if (conn) {
+        struct MyStructureMessage* msg = crear_mensaje();
+        msg->message_code = COD_1;
+        msg->modulo_name = MASTER;
+        msg->request = END_QUERY;
+        msg->response = OK;
+        msg->text = "Query finalizada correctamente";
+        msg->query_name = strdup(q_found->archivo_query);
+        enviar_struct(msg, conn->fd);
+        free(msg);
+    }
+}
+
+void update_by_interrupt (int id_query , int pc){
+
+     pthread_mutex_lock(&mutex_exec);
+    query* q_found = NULL;
+    int size = queue_size(q_exec);
+
+    // Sacamos la query ejecutándose
+    for (int i = 0; i < size; i++) {
+        query* q = queue_pop(q_exec);
+        if (q->id == id_query) {
+            q_found = q;
+        } else {
+            queue_push(q_exec, q);
+        }
+    }
+    pthread_mutex_unlock(&mutex_exec);
+
+    if (!q_found) {
+        log_warning(master_log, "No se encontró query ID=%d en EXEC para interrupción.", id_query);
+        return;
+    }
+
+    // Actualizamos su PC y estado
+    q_found->pc = pc;
+    q_found->estado = STATE_READY;
+
+    // Liberar el worker correspondiente
+    pthread_mutex_lock(&mutex_workers);
+    for (int i = 0; i < list_size(lista_workers); i++) {
+        worker* w = list_get(lista_workers, i);
+        if (w->query_asignada == id_query) {
+            w->libre = true;
+            w->query_asignada = -1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_workers);
+
+    // Mover la query a READY
+    pthread_mutex_lock(&mutex_ready);
+    queue_push(q_ready, q_found);
+    pthread_mutex_unlock(&mutex_ready);
+
+    log_info(master_log, "Query ID=%d desalojada, movida a READY (PC=%d).", id_query, pc);
+
+
+}
+
+void update_by_data_read (int id_query , char* data){
+
+    pthread_mutex_lock(&mutex_conexiones);
+    conexion_t* conn = dictionary_get(conexiones, string_itoa(id_query));
+    pthread_mutex_unlock(&mutex_conexiones);
+
+    if (!conn) {
+        log_warning(master_log, "No se encontró conexión para ID_QUERY=%d al intentar enviar data.", id_query);
+        return;
+    }
+
+    struct MyStructureMessage* msg = crear_mensaje();
+    msg->message_code = COD_1;
+    msg->modulo_name = MASTER;
+    msg->request = DATA_READ;
+    msg->response = OK;
+    msg->text = strdup(data);
+    msg->query_name = strdup("DATA_RESPONSE");
+
+    enviar_struct(msg, conn->fd);
+    free(msg);
+
+    log_info(master_log, "Se envió DATA_READ a QUERY ID=%d (FD=%d).", id_query, conn->fd);
+}
 
 
 
@@ -757,3 +881,11 @@ void* hilo_monitor_conexiones(void* _) {
 
     return NULL;
 }
+
+
+ update_by_disconnect_query(int id_query){
+
+    // aqui hacemos algo magico osea, desalojo de la query de la queue en donde esté y moverla a exit
+    // si estaba ejecutando desalojo del worker tamb
+
+ }

@@ -119,6 +119,7 @@ typedef struct
     char* contenido;
 
 }comunicacionWorkerStorage;
+
 struct MyStructureMessage {
     
     MESSAGE_CODE message_code;

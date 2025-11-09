@@ -88,6 +88,16 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec);
 
 void update_master_structs(int query_id, int fd_worker);
 
+void update_by_disconnect_query(int id_query);
+
+void update_by_disconnect_worker(int id_query);
+
+void update_by_end(int id_query);
+
+void update_by_interrupt (int id_query , int pc);
+
+void update_by_data_read (int id_query,  char* data);
+
 void aumentar_prioridades();
 
 worker desalojar_worker();
