@@ -116,6 +116,7 @@ typedef struct
     int direccion;
     int tamanio;
     char* tag;
+    char* tagdestino;
     char* contenido;
 
 }comunicacionWorkerStorage;

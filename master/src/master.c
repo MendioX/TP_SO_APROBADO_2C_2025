@@ -454,6 +454,7 @@ void update_master_structs(int query_id, int fd_worker){
 				w->libre = true;
 				w->query_asignada = -1;
 			}
+			*/
 
 			pthread_mutex_unlock(&mutex_workers);
 
