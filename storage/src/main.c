@@ -28,6 +28,13 @@ char *BLOCK_SIZE = NULL;
 
 int main(int argc, char *argv[])
 {
+
+	printf("Cantidad de argumentos: %d\n", argc);
+	for (int i = 0; i < argc; i++)
+	{
+		printf("Argumento %d: %s\n", i, argv[i]);
+	}
+
 	identificar_modulo(argc, argv, &archivo_config, 1);
 
 	/*Crea el log*/
@@ -79,10 +86,110 @@ void inicializar_fz_nuevo()
 	crear_bitmap();
 	crear_blocks_hash_index();
 	crear_directorio_physical_blocks();
+	crear_bloque_fisico_0000();
 	crear_directorio_files();
+	
 	crear_initial_file();
 	crear_initial_file_tag();
+	crear_initial_file_tag_arch_metadata();
+	crear_initial_file_tag_carp_log_blocks();
+	//crear_initial_file_tag_bloque_log();
+
+	/*Hardlink del bloque logico de initial file a bloque0000 fisico*/
+
+/*
+
+	char *arch_origen_path = string_new();
+	string_append(&arch_origen_path, PUNTO_MONTAJE);
+	string_append(&arch_origen_path, "/physical_blocks/");
+	string_append(&arch_origen_path, "block0000.dat");
+
+	char *hard_link_path = string_new();
+	string_append(&hard_link_path, PUNTO_MONTAJE);	
+	string_append(&hard_link_path, "/files/initial_file/BASE/");
+	string_append(&hard_link_path, "logical_blocks/000000.dat");
+
+	const char *original_file = arch_origen_path;  
+    const char *hard_link = hard_link_path;
+
+    // Crea el hard link
+    if (link(original_file, hard_link) == 0) {
+        printf("Hard link creado correctamente: %s -> %s\n", hard_link, original_file);
+    } else {
+        printf("Error creando el hard link");
+    }
+
+/*	
+	const char* archivo_inic = arch_inicio_enlace_path;
+
+	const char* archivo_fin = arch_fin_enlace_path;
+	
+int devlink;
+	
+	devlink = link(archivo_fin, archivo_inic);
+
+	if(devlink == 0){
+		log_info(storage_log, "hardlink realizado correctamente");
+	}
+	else{
+		log_info(storage_log, "hardlink incorrecto");
+	}*/
 }
+
+
+	//crear_initial_file_tag_logical_blocks();
+	//crear_initial_file_tag_logical_block();
+	
+    //crear_file_tag(file,tag);
+      // cuantos bloques necesito?
+
+void crear_bloque_fisico_0000()
+{
+	char *path = string_new();
+	string_append(&path, PUNTO_MONTAJE);
+	string_append(&path, "/physical_blocks/");
+	string_append(&path, "block0000.dat");
+	
+	verificar_dir(path);
+
+}
+
+/*
+void crear_initial_file_tag_bloque_log()
+{
+	char *files_path = string_new();
+	string_append(&files_path, PUNTO_MONTAJE);
+	string_append(&files_path, "/files/initial_file/BASE/");
+	string_append(&files_path, "logical_blocks/000000.dat");
+
+	verificar_dir(files_path);
+
+}*/
+
+void crear_initial_file_tag_carp_log_blocks()
+{
+	char *files_path = string_new();
+	string_append(&files_path, PUNTO_MONTAJE);
+	string_append(&files_path, "/files/initial_file/BASE/");
+	string_append(&files_path, "logical_blocks/");
+
+	verificar_dir(files_path);
+}
+
+void crear_initial_file_tag_arch_metadata()
+{
+	char *initial_file_tag_arch_metadata_path = string_new();
+	string_append(&initial_file_tag_arch_metadata_path, PUNTO_MONTAJE);
+	string_append(&initial_file_tag_arch_metadata_path, "/files/initial_file/BASE/metadata.config");
+
+	FILE *archivo_metadata = fopen(initial_file_tag_arch_metadata_path, "wb");
+
+	t_config * initial_file_tag_arch_metadata = config_create(&initial_file_tag_arch_metadata_path);
+
+	log_info(storage_log, "archivo de metadata creado");
+}
+
+
 
 void crear_initial_file_tag()
 {
@@ -157,18 +264,15 @@ void crear_bitmap()
 
 	bitarray = bitarray_create_with_mode(mappeo, tamaño_bit_map, LSB_FIRST);
 
-	//forma de operar
-	//strncpy(mappeo, "Hello World", strlen("Hello World") + 1);
-	//msync(mappeo, strlen("Hello World") + 1, MS_SYNC);
-	//Hello World (en el archivo)
-	//strncpy(mappeo + 6, "UTNSO", strlen("UTNSO") + 1);
-	//msync(mappeo, tamanio, MS_SYNC)
-	//Hello UTNSO (tengo ahora en el archivo)
-
+	// forma de operar
+	// strncpy(mappeo, "Hello World", strlen("Hello World") + 1);
+	// msync(mappeo, strlen("Hello World") + 1, MS_SYNC);
+	// Hello World (en el archivo)
+	// strncpy(mappeo + 6, "UTNSO", strlen("UTNSO") + 1);
+	// msync(mappeo, tamanio, MS_SYNC)
+	// Hello UTNSO (tengo ahora en el archivo)
 
 	log_info(storage_log, "Nuevo bitmap creado");
-
-
 }
 
 void eliminar_files_anterior()

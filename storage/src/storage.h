@@ -56,6 +56,12 @@ void crear_initial_file();
 
 void crear_initial_file_tag();
 
+void crear_initial_file_tag_arch_metadata();
+
+void crear_initial_file_tag_carp_log_blocks();
+
+void crear_bloque_fisico_0000();
+
 void* atender_peticiones(void* fd_cliente_conectado);
 //void inicializar_file_system();
 
