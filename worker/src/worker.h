@@ -8,6 +8,17 @@ extern char* modulo_config;
 
 extern int id_worker;
 
+//Manejo de comunicación, interrupciones y de logs
+extern int programCounter; //El contador de linea desde donde quiere master que arranque a ejecutar la query
+extern int lineaActual; //Por si me desaloja master, le paso la linea en la q quede
+extern bool interrumpido; //Para saber si master me interrumpe la query porque me desaloja
+extern bool desalojado; //Para tener en cuenta antes de ejecutar instruccion
+extern bool ejecutando; //Solamente puedo ejecutar una Query por worker
+//----Usados para loguear
+extern char* loguearNombreQuery; //Usado por comodidad para los logs
+extern char* fileVictima; 
+extern char* tagVictima; //Necesario guardarlos para loguear
+extern int pagVictima;
 
 //Datos del archivo config
 extern char* IP_MASTER;
@@ -33,7 +44,7 @@ void * worker_main();
 
 typedef struct 
 {
-    void* Memoria; //Para hacer el malloc
+    void* Memoria; //Para hacer el malloc (Contiene toda la info una tras otra)
     size_t tamanioMemoria; //Para saber de cuanto es esa memoria (capaz no sirve)
     size_t tamanioPagina; //Para guardar el tamaño de cada pagina
     int retardo; //Cuanto debe esperar antes de volver a leer o escribir
@@ -50,7 +61,6 @@ typedef struct {
     int bitUso;
     bool modificada; // para saber si hay que hacer flush
     bool presente; //Para saber si hay pagefault o no
-    void* contenido; // apunta a la memoria de la página
     time_t ultimo_acceso; //Para aplicar el algoritmo de reemplazo LRU
 } pagina;
 

@@ -21,8 +21,9 @@ sem_t sem_query_ready;   // cuántas queries hay en ready
 sem_t sem_worker_libre;  // cuántos workers libres hay
 pthread_mutex_t mutex_ready;
 pthread_mutex_t mutex_workers;
-pthread_mutex_t mutex_exec;pthread_mutex_t mutex_exec;pthread_mutex_t mutex_exec;
+pthread_mutex_t mutex_exec;
 pthread_mutex_t mutex_exit;
+pthread_mutex_t mutex_conexiones;
 
 void iniciar_config(){
 
@@ -54,7 +55,6 @@ void iniciar_config(){
 
 
 void * hilo_conexiones(){
-
 
 
 while (true)
@@ -121,6 +121,8 @@ while (true)
 									nueva_query->id = id_global_counter;
 									nueva_query->prioridad = msj_recibido->query_prioridad; //ajustar struct para que le llegue el dato correcto
 									nueva_query->aging_counter = 0;
+									nueva_query->pc = 0;
+									nueva_query->fd = fd_nuevo_cliente;
 									nueva_query->estado = STATE_READY;
 									queue_push(q_ready, nueva_query);
 
@@ -149,21 +151,6 @@ while (true)
 
 					break;
 
-					case END_QUERY:
-
-							if (msj_recibido->modulo_name == WORKER)
-							{
-								
-
-								update_master_structs(msj_recibido->query_id , fd_nuevo_cliente);
-
-
-							}
-					
-
-					break;
-
-
 
 				}
 
@@ -184,15 +171,24 @@ void * hilo_planificacion (){
 		{
 			log_info(master_log, "INICIANDO FIFO");
 			planificar_fifo();
-		}
-		if ( strcmp(ALGORITMO_PLANIFICACION, "PRIORIDADES") == 0){
+		} else if ( strcmp(ALGORITMO_PLANIFICACION, "PRIORIDADES") == 0){
 
 			log_info(master_log, "INICIANDO PRIORIDADES CON AGING");
 			//EJECUTAMOS EL OTRO ALGORITMO
+
+			
+			pthread_t thread_aging;
+			pthread_create(&thread_aging, NULL, hilo_aging, NULL);
+			pthread_detach(thread_aging); 
+
+			planificar_prioridades();
+		} else {
+
+			log_info(master_log, "No se pudo iniciar planificador.. :(");
+
 		}
 
-		log_info(master_log, "No se pudo iniciar planificador.. :(");
-
+		
 	
 	
 }
@@ -216,47 +212,150 @@ void planificar_fifo() {
         queue_push(q_exec, q_element);
         pthread_mutex_unlock(&mutex_exec);
 
-        asignar_a_worker(q_element);
+        asignar_a_worker_fifo(q_element);
     }
 }
 
 
 
-void planificar_prioridades(){
-	// a desarrollar
-} 
+void planificar_prioridades() {
+
+    while (true) {
+        // Espera hasta que haya al menos una query lista
+        sem_wait(&sem_query_ready);
+
+        // Tomamos la query de mayor prioridad en READY
+        pthread_mutex_lock(&mutex_ready);
+        query* q_ready_elem = obtener_query_mayor_prioridad(q_ready);
+        pthread_mutex_unlock(&mutex_ready);
+
+        if (!q_ready_elem)
+            continue; // por si no se recupero nada, no deberia pasar
+
+        // Buscamos un worker libre
+        pthread_mutex_lock(&mutex_workers);
+        worker* worker_element = list_find(lista_workers, _esta_libre);
+        
+
+        if (worker_element != NULL) {
+			
+            //  Hay un worker libre → la ejecutamos directamente
+            asignar_a_worker_libre(worker_element,q_ready_elem);
+			// asignar_a_worker(q_ready_elem);
+
+            q_ready_elem->estado = STATE_EXEC;
+
+            pthread_mutex_lock(&mutex_exec);
+            queue_push(q_exec, q_ready_elem);
+            pthread_mutex_unlock(&mutex_exec);
+
+			worker_element->libre = false;
+			worker_element->query_asignada = q_ready_elem->id;
+			pthread_mutex_unlock(&mutex_workers);
+
+        } else {
+            // ❌ No hay workers libres → evaluar desalojo
+            pthread_mutex_lock(&mutex_exec);
+            query* q_exec_menor = obtener_query_menor_prioridad(q_exec);
+            pthread_mutex_unlock(&mutex_exec);
+
+            if (q_exec_menor != NULL && q_exec_menor->prioridad > q_ready_elem->prioridad) {
+                // 🔁 Desalojo: mover q_exec_menor a READY, ejecutar q_ready_elem
+                log_info(master_log, "Desalojando query %d (prioridad %d) por query %d (prioridad %d)",
+                         q_exec_menor->id, q_exec_menor->prioridad,
+                         q_ready_elem->id, q_ready_elem->prioridad);
+
+                pthread_mutex_lock(&mutex_exec);
+                list_remove_element(q_exec->elements, q_exec_menor);
+                pthread_mutex_unlock(&mutex_exec);
+
+                // Marcamos la desalojada como READY
+                q_exec_menor->estado = STATE_READY;
+
+                pthread_mutex_lock(&mutex_ready);
+                queue_push(q_ready, q_exec_menor);
+                pthread_mutex_unlock(&mutex_ready);
+
+                // Ejecutamos la nueva
+                q_ready_elem->estado = STATE_EXEC;
+                pthread_mutex_lock(&mutex_exec);
+                queue_push(q_exec, q_ready_elem);
+                pthread_mutex_unlock(&mutex_exec);
+
+                // Acá deberías notificar al worker desalojado (por socket)
+                // y reasignar el worker al nuevo proceso.
+                // Ejemplo:
+                // reenviar_query_a_worker(q_ready_elem, q_exec_menor->worker_fd);
+
+            } else {
+                // 🚫 No tiene más prioridad → vuelve a READY
+                pthread_mutex_lock(&mutex_ready);
+                queue_push(q_ready, q_ready_elem);
+                pthread_mutex_unlock(&mutex_ready);
+				sem_post(&sem_query_ready);
+            }
+        }
+    }
+}
 
 
-void asignar_a_worker(query* q_element_exec){
+void asignar_a_worker_libre(worker* worker_libre , query* q_element_exec){
+
+		pthread_mutex_lock(&mutex_workers);
+
+		// Marcar el worker como ocupado
+			worker_libre->libre = false;
+			worker_libre->query_asignada = q_element_exec->id;
+    
+		pthread_mutex_unlock(&mutex_workers);
+
+    log_info(master_log, "Asignando query-id %d al worker FD=%d", 
+             q_element_exec->id, worker_libre->fd);
+
+    // 🚀 Enviar la query al worker vía socket
+
+     enviar_query_a_worker(&worker_libre, q_element_exec);
+
+}
+
+
+void asignar_a_worker_desalojo(worker* worker_a_desalojar , query* q_element_exec){
+
+}
+
+
+void asignar_a_worker_fifo(query* q_element_exec){
 
 	pthread_mutex_lock(&mutex_workers);
 
-    // Buscar el primer worker libre
-    bool _esta_libre(void* elem) {
-        return ((worker*)elem)->libre == true;
-    }
 
     worker* worker_element = list_find(lista_workers, _esta_libre);
 
+	if ( strcmp(ALGORITMO_PLANIFICACION, "FIFO") == 0){
     if (worker_element == NULL) {
         // Esto no debería pasar porque usamos semáforo sem_worker_libre
         log_error(master_log, "No se encontró worker libre, algo está mal");
         pthread_mutex_unlock(&mutex_workers);
         return;
-    }
+		} else {
 
-    // Marcar el worker como ocupado
-    worker_element->libre = false;
-    worker_element->query_asignada = q_element_exec->id;
+			// Marcar el worker como ocupado
+			worker_element->libre = false;
+			worker_element->query_asignada = q_element_exec->id;
 
-    pthread_mutex_unlock(&mutex_workers);
+		}
+
+
+	}
+    
+	pthread_mutex_unlock(&mutex_workers);
 
     log_info(master_log, "Asignando query-id %d al worker FD=%d", 
              q_element_exec->id, worker_element->fd);
 
     // 🚀 Enviar la query al worker vía socket
 
-     enviar_query_a_worker(worker_element->fd, q_element_exec);
+     enviar_query_a_worker(&worker_element, q_element_exec);
 
     // No posteamos sem_worker_libre aquí, porque el worker aún está ocupado.
     // Lo haremos cuando el worker nos avise que terminó.
@@ -264,7 +363,7 @@ void asignar_a_worker(query* q_element_exec){
 }
 
 
-void enviar_query_a_worker(int fd_worker, query* q_element_exec){
+void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 
 	struct MyStructureMessage* msg = crear_mensaje();
 
@@ -274,11 +373,17 @@ void enviar_query_a_worker(int fd_worker, query* q_element_exec){
 		msg->response = OK;
 		msg->text = "Dispatch de Query";
 		msg->query_name = strdup(q_element_exec->archivo_query); // aca va el path de la query
-		// msg->query_prioridad = q_element_exec->prioridad;
+		enviar_struct(msg,worker_element->fd);
 
-		// request
+		worker* worker_copy = malloc(sizeof(worker));
+		*worker_copy = *worker_element; // copia por valor toda la estructura
 
-		enviar_struct(msg,fd_worker);
+	
+		pthread_t thread_id_server;
+		pthread_create(&thread_id_server, NULL, hilo_response_worker, worker_copy);
+		pthread_detach(thread_id_server);
+
+		
 
 }
 
@@ -335,10 +440,15 @@ void update_master_structs(int query_id, int fd_worker){
         // Actualizar estado del worker en la lista
 			pthread_mutex_lock(&mutex_workers);
 
-			/*worker* w = list_find(lista_workers, (void*) bool (worker* elem) {
-				return elem->fd == fd_worker;
-			});
-			
+				worker* w = NULL;
+
+				for (int i = 0; i < list_size(lista_workers); i++) {
+					worker* elem = list_get(lista_workers, i);
+					if (elem->fd == fd_worker) {
+						w = elem;
+						break;
+					}
+				}
 
 			if (w != NULL) {
 				w->libre = true;
@@ -355,3 +465,428 @@ void update_master_structs(int query_id, int fd_worker){
 		
 	
 }
+
+
+void* hilo_aging() {
+    while (1) {
+        sleep(TIEMPO_AGING);  // o usleep(TIEMPO_AGING * 1000) si es en ms
+        aumentar_prioridades();
+    }
+    return NULL;
+}
+
+void aumentar_prioridades(){
+	 pthread_mutex_lock(&mutex_ready);
+
+    t_list* lista_ready = q_ready->elements; // referencia, no copia
+    for (int i = 0; i < list_size(lista_ready); i++) {
+        query* q = list_get(lista_ready, i);
+        if (q->prioridad > 0)
+            q->prioridad -= 1;
+    }
+
+    pthread_mutex_unlock(&mutex_ready);
+    log_info(master_log, "Se aplicó aging a las queries en READY");
+}
+
+void* hilo_response_worker(void* arg){
+
+	 worker* w = (worker*)arg;
+
+	while (true)
+	{
+		int cod_op = recibir_operacion(w->fd);
+
+		struct MyStructureMessage* msj_recibido = recibir_struct(w->fd);
+
+		switch (cod_op) {
+
+			case DESCONEXION:
+
+			log_info(master_log,"SE HA PERDIDO LA CONEXION CON EL WORKER");
+			// update structs por desconexion del worker
+				
+			update_by_disconnect_worker(w->query_asignada); // manejamos la situacion con la query asignanda en ese momento.
+			return;
+			case MENSAJE:
+				log_info(master_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
+			break;
+			case PAQUETE:
+
+
+				switch (msj_recibido->request)
+				{
+				case END_QUERY:
+					/* Codigo para finalizar QUERY */
+
+                    update_by_end(w->query_asignada);
+					
+					return;
+
+
+				case DATA_READ:
+					/* Codigo para DATA_READ, leer data y reenviarla al query_control correspondiente*/
+
+                    update_by_data_read(w->query_asignada , msj_recibido->text);
+
+				break;
+
+				case INTERRUPT:
+				// recuperamos el PC, el ID de QUERY , la sacamos de la Q de exec y la movemos a Ready
+				// hacer post a sem ready, marcar worker como libre.
+                    update_by_interrupt(w->query_asignada, msj_recibido->text );
+				break;
+
+				
+				
+				default:
+				break;
+
+				}
+
+
+
+			break;
+		}
+
+
+	}
+	
+	
+
+}
+
+
+
+
+query* obtener_query_mayor_prioridad(t_queue* q_ready) {
+    if (queue_is_empty(q_ready)) return NULL;
+
+    t_list* lista = q_ready->elements;
+    int mejor_idx = 0;
+    query* mejor = list_get(lista, 0);
+
+    for (int i = 1; i < list_size(lista); i++) {
+        query* q = list_get(lista, i);
+        if (q->prioridad < mejor->prioridad) {  // < porque 0 es la mejor prioridad
+            mejor = q;
+            mejor_idx = i;
+        }
+    }
+
+    return list_remove(lista, mejor_idx);  // la quita de ready
+}
+
+
+
+
+query* obtener_query_menor_prioridad(t_queue* q_exec) {
+    if (queue_is_empty(q_exec)) return NULL;
+
+    t_list* lista = q_exec->elements;
+    query* peor = list_get(lista, 0);
+    int peor_idx = 0;
+
+    for (int i = 1; i < list_size(lista); i++) {
+        query* q = list_get(lista, i);
+        if (q->prioridad > peor->prioridad) {  // > porque mayor número = menos prioridad
+            peor = q;
+            peor_idx = i;
+        }
+    }
+
+    return peor;  // solo la obtiene, no la remueve
+}
+
+
+
+bool _esta_libre(void* elem) {
+				return ((worker*)elem)->libre == true;
+			}
+
+
+
+void update_by_disconnect_worker(int id_query) {
+    // 1. Avisar al módulo Query Control sobre la desconexión abrupta
+    
+
+    // 2. Buscar en la lista de workers quién tenía asignada esa query y marcarlo libre
+    pthread_mutex_lock(&mutex_workers);
+
+    for (int i = 0; i < list_size(lista_workers); i++) {
+        worker* w = list_get(lista_workers, i);
+        if (w->query_asignada == id_query) {
+            w->libre = true;
+            w->query_asignada = -1;
+            log_info(master_log, "Worker (fd=%d) liberado por desconexion, query %d finalizada abruptamente.", w->fd, id_query);
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_workers);
+
+    // 3. Mover la query desde la cola EXEC a la cola EXIT
+    pthread_mutex_lock(&mutex_exec);
+    t_list* lista_exec = queue_create();
+
+    query* query_desconectada = NULL;
+
+    // Pasar temporalmente las queries de EXEC a lista_exec
+    while (!queue_is_empty(q_exec)) {
+        query* q = queue_pop(q_exec);
+        if (q->id == id_query) {
+            query_desconectada = q;
+        } else {
+            list_add(lista_exec, q);
+        }
+    }
+
+    // Restaurar el contenido de EXEC
+    for (int i = 0; i < list_size(lista_exec); i++) {
+        queue_push(q_exec, list_get(lista_exec, i));
+    }
+
+    list_destroy(lista_exec);
+    pthread_mutex_unlock(&mutex_exec);
+
+    // Si encontramos la query, la movemos a EXIT (deberia encontrarse siempre la Query)
+    if (query_desconectada != NULL) {
+        query_desconectada->estado = STATE_EXIT;
+
+        pthread_mutex_lock(&mutex_exit);
+        queue_push(q_exit, query_desconectada);
+        pthread_mutex_unlock(&mutex_exit);
+
+
+		struct MyStructureMessage* msg = crear_mensaje();
+
+		msg->message_code = COD_1;
+		msg->modulo_name = MASTER;
+		msg->request = END_QUERY;
+		msg->response = OK;
+		msg->text = "Se finalizo la query por Desconexion del WORKER";
+		// msg->query_prioridad = q_element_exec->prioridad;
+		enviar_struct(msg,query_desconectada->fd);
+
+
+
+
+
+        log_info(master_log, "Query %d movida a cola EXIT por desconexion.", id_query);
+    } else {
+        log_warning(master_log, "Query %d no encontrada en EXEC al intentar moverla a EXIT.", id_query);
+    }
+}
+
+
+void update_by_end(int id_query){
+
+        pthread_mutex_lock(&mutex_exec);
+    query* q_found = NULL;
+    int size = queue_size(q_exec);
+
+    // Buscar la query en EXEC
+    for (int i = 0; i < size; i++) {
+        query* q = queue_pop(q_exec);
+        if (q->id == id_query) {
+            q_found = q;
+        } else {
+            queue_push(q_exec, q); // la devolvemos si no es la que buscamos
+        }
+    }
+    pthread_mutex_unlock(&mutex_exec);
+
+    if (!q_found) {
+        log_warning(master_log, "No se encontró la query con ID=%d en EXEC.", id_query);
+        return;
+    }
+
+    // Mover la query a EXIT
+    pthread_mutex_lock(&mutex_exit);
+    q_found->estado = STATE_EXIT;
+    queue_push(q_exit, q_found);
+    pthread_mutex_unlock(&mutex_exit);
+
+    // Marcar el worker que la ejecutaba como libre
+    pthread_mutex_lock(&mutex_workers);
+    for (int i = 0; i < list_size(lista_workers); i++) {
+        worker* w = list_get(lista_workers, i);
+        if (w->query_asignada == id_query) {
+            w->libre = true;
+            w->query_asignada = -1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_workers);
+
+    // Enviar mensaje al QUERY correspondiente informando finalización
+    pthread_mutex_lock(&mutex_conexiones);
+    conexion_t* conn = dictionary_get(conexiones, string_itoa(id_query));
+    pthread_mutex_unlock(&mutex_conexiones);
+
+    if (conn) {
+        struct MyStructureMessage* msg = crear_mensaje();
+        msg->message_code = COD_1;
+        msg->modulo_name = MASTER;
+        msg->request = END_QUERY;
+        msg->response = OK;
+        msg->text = "Query finalizada correctamente";
+        msg->query_name = strdup(q_found->archivo_query);
+        enviar_struct(msg, conn->fd);
+        free(msg);
+    }
+}
+
+void update_by_interrupt (int id_query , int pc){
+
+     pthread_mutex_lock(&mutex_exec);
+    query* q_found = NULL;
+    int size = queue_size(q_exec);
+
+    // Sacamos la query ejecutándose
+    for (int i = 0; i < size; i++) {
+        query* q = queue_pop(q_exec);
+        if (q->id == id_query) {
+            q_found = q;
+        } else {
+            queue_push(q_exec, q);
+        }
+    }
+    pthread_mutex_unlock(&mutex_exec);
+
+    if (!q_found) {
+        log_warning(master_log, "No se encontró query ID=%d en EXEC para interrupción.", id_query);
+        return;
+    }
+
+    // Actualizamos su PC y estado
+    q_found->pc = pc;
+    q_found->estado = STATE_READY;
+
+    // Liberar el worker correspondiente
+    pthread_mutex_lock(&mutex_workers);
+    for (int i = 0; i < list_size(lista_workers); i++) {
+        worker* w = list_get(lista_workers, i);
+        if (w->query_asignada == id_query) {
+            w->libre = true;
+            w->query_asignada = -1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_workers);
+
+    // Mover la query a READY
+    pthread_mutex_lock(&mutex_ready);
+    queue_push(q_ready, q_found);
+    pthread_mutex_unlock(&mutex_ready);
+
+    log_info(master_log, "Query ID=%d desalojada, movida a READY (PC=%d).", id_query, pc);
+
+
+}
+
+void update_by_data_read (int id_query , char* data){
+
+    pthread_mutex_lock(&mutex_conexiones);
+    conexion_t* conn = dictionary_get(conexiones, string_itoa(id_query));
+    pthread_mutex_unlock(&mutex_conexiones);
+
+    if (!conn) {
+        log_warning(master_log, "No se encontró conexión para ID_QUERY=%d al intentar enviar data.", id_query);
+        return;
+    }
+
+    struct MyStructureMessage* msg = crear_mensaje();
+    msg->message_code = COD_1;
+    msg->modulo_name = MASTER;
+    msg->request = DATA_READ;
+    msg->response = OK;
+    msg->text = strdup(data);
+    msg->query_name = strdup("DATA_RESPONSE");
+
+    enviar_struct(msg, conn->fd);
+    free(msg);
+
+    log_info(master_log, "Se envió DATA_READ a QUERY ID=%d (FD=%d).", id_query, conn->fd);
+}
+
+
+
+
+
+void* hilo_monitor_conexiones(void* _) {
+    while (true) {
+        sleep(2); // chequea cada 2 segundos
+
+        pthread_mutex_lock(&mutex_conexiones);
+
+        t_list* keys = dictionary_keys(conexiones); // obtenemos todas las claves actuales
+
+        for (int i = 0; i < list_size(keys); i++) {
+            char* key = list_get(keys, i);
+            conexion_t* conn = dictionary_get(conexiones, key);
+            if (conn == NULL || !conn->active) continue;
+
+            char buffer;
+            int resultado = recv(conn->fd, &buffer, 1, MSG_PEEK | MSG_DONTWAIT);
+
+            if (resultado == 0) {
+                // 🔴 Desconexión detectada
+                log_warning(master_log, "Se detectó desconexión del módulo %d (fd=%d, id=%s)",
+                            conn->module_name, conn->fd, key);
+
+                conn->active = false;
+                close(conn->fd);
+
+                // Acción según el tipo de módulo
+                switch (conn->module_name) {
+                    case WORKER:
+                        pthread_mutex_lock(&mutex_workers);
+                        for (int j = 0; j < list_size(lista_workers); j++) {
+                            worker* w = list_get(lista_workers, j);
+                            if (w->fd == conn->fd) {
+                                if (!w->libre) {
+                                    update_by_disconnect_worker(w->query_asignada);
+                                }
+                                w->libre = true;
+                                w->query_asignada = -1;
+                                break;
+                            }
+                        }
+                        pthread_mutex_unlock(&mutex_workers);
+                        break;
+
+                    case QUERY:
+                        log_info(master_log, "Query %d desconectada abruptamente (fd=%d)", conn->id, conn->fd);
+                        // Aquí podrías moverla a EXIT o marcarla como cancelada.
+                        update_by_disconnect_query(conn->id);
+                        break;
+
+                    default:
+                        log_info(master_log, "Desconexión de módulo desconocido (fd=%d)", conn->fd);
+                        break;
+                }
+
+                // Eliminamos la conexión del diccionario
+                dictionary_remove_and_destroy(conexiones, key, free);
+            } 
+            else if (resultado < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+                log_error(master_log, "Error al monitorear fd=%d: %s", conn->fd, strerror(errno));
+            }
+        }
+
+        list_destroy_and_destroy_elements(keys, free);
+
+        pthread_mutex_unlock(&mutex_conexiones);
+    }
+
+    return NULL;
+}
+
+
+ update_by_disconnect_query(int id_query){
+
+    // aqui hacemos algo magico osea, desalojo de la query de la queue en donde esté y moverla a exit
+    // si estaba ejecutando desalojo del worker tamb
+
+ }

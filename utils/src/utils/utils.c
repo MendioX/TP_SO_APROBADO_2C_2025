@@ -274,7 +274,8 @@ int recibir_operacion(int socket_cliente)
 	else
 	{
 		close(socket_cliente);
-		return -1;
+		// return -1;
+        return DESCONEXION;
 	}
 }
 
