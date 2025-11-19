@@ -93,6 +93,8 @@ void inicializar_fz_nuevo()
 	crear_initial_file_tag();
 	crear_initial_file_tag_arch_metadata();
 	crear_initial_file_tag_carp_log_blocks();
+	crear_initial_file_tag_log_block();
+
 	//crear_initial_file_tag_bloque_log();
 
 	/*Hardlink del bloque logico de initial file a bloque0000 fisico*/
@@ -154,17 +156,18 @@ void crear_bloque_fisico_0000()
 
 }
 
-/*
-void crear_initial_file_tag_bloque_log()
+
+void crear_initial_file_tag_log_block()
 {
-	char *files_path = string_new();
-	string_append(&files_path, PUNTO_MONTAJE);
-	string_append(&files_path, "/files/initial_file/BASE/");
-	string_append(&files_path, "logical_blocks/000000.dat");
+	char *path = string_new();
+	string_append(&path, PUNTO_MONTAJE);
+	string_append(&path, "/files/initial_file/BASE/logical_blocks/");
+	string_append(&path, "000000.dat");
+	
+	verificar_dir(path);
 
-	verificar_dir(files_path);
+}
 
-}*/
 
 void crear_initial_file_tag_carp_log_blocks()
 {
@@ -184,11 +187,18 @@ void crear_initial_file_tag_arch_metadata()
 
 	FILE *archivo_metadata = fopen(initial_file_tag_arch_metadata_path, "wb");
 
-	t_config * initial_file_tag_arch_metadata = config_create(&initial_file_tag_arch_metadata_path);
+	t_config * initial_file_tag_arch_metadata = config_create(initial_file_tag_arch_metadata_path);
+
+    config_set_value(initial_file_tag_arch_metadata, "TAMAÑO", "0" );
+
+    config_set_value(initial_file_tag_arch_metadata, "BLOCKS", "[0]" );
+
+	config_set_value(initial_file_tag_arch_metadata, "ESTADO", "COMMITED" );
+
+	config_save(initial_file_tag_arch_metadata);
 
 	log_info(storage_log, "archivo de metadata creado");
 }
-
 
 
 void crear_initial_file_tag()
@@ -429,7 +439,7 @@ void *atender_peticiones(void *fd_cliente_conectado)
 void iniciar_config()
 {
 
-	t_config *storage_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/storage/configs/storage1.cfg", archivo_config));
+	t_config *storage_config = config_create(string_from_format("/home/utnso/tp20252c/tp-2025-2c-KernelPanic/storage/configs/storage1.cfg", archivo_config));
 
 	if (storage_config == NULL)
 	{
