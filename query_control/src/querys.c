@@ -90,6 +90,10 @@ void * hilo_query(){
 					msg_recibido->text
 			);
 
+			
+			log_info(query_log, "## Lectura realizada: File <File:Tag>, contenido: <CONTENIDO>");
+
+
 			if (msg_recibido->request == END_QUERY)
 			{
 				

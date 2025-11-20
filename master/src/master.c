@@ -127,6 +127,8 @@ while (true)
 									queue_push(q_ready, nueva_query);
 
 									sem_post(&sem_query_ready); 
+
+                                    log_info(master_log,"## Se conecta un Query Control para ejecutar la Query <%s> con prioridad <%d> - Id asignado: <%d>. Nivel multiprocesamiento <%d>",nueva_query->archivo_query,msj_recibido->query_prioridad,id_global_counter, list_size(lista_workers));
 									
 								break;
 
@@ -136,11 +138,12 @@ while (true)
 										worker* nuevo = malloc(sizeof(worker));
 										nuevo->fd = fd_nuevo_cliente;
 										nuevo->libre = true;  // al inicio lo podés marcar como libre
-
+                                        nuevo->worker_id = msj_recibido->worker_id;
 											list_add(lista_workers, nuevo);
 
 											sem_post(&sem_worker_libre);
 											sem_post(&sem_master_ready);
+                                            log_info(master_log,"## Se conecta el Worker <%d> - Cantidad total de Workers: <%d>",msj_recibido->worker_id , list_size(lista_workers));
 											
 									break;
 								
@@ -365,6 +368,8 @@ void asignar_a_worker_fifo(query* q_element_exec){
 
 void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 
+    log_info(master_log, "## Se envía la Query <%d> (<%d>) al Worker <%d>", q_element_exec->id , q_element_exec->prioridad, worker_element->worker_id);
+
 	struct MyStructureMessage* msg = crear_mensaje();
 
 		msg->message_code = COD_1;
@@ -373,6 +378,7 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 		msg->response = OK;
 		msg->text = "Dispatch de Query";
 		msg->query_name = strdup(q_element_exec->archivo_query); // aca va el path de la query
+        msg->query_pc = q_element_exec->pc;
 		enviar_struct(msg,worker_element->fd);
 
 		worker* worker_copy = malloc(sizeof(worker));
@@ -482,6 +488,7 @@ void aumentar_prioridades(){
     for (int i = 0; i < list_size(lista_ready); i++) {
         query* q = list_get(lista_ready, i);
         if (q->prioridad > 0)
+            log_info(master_log,"##<QUERY_ID = %d> Cambio de prioridad: <PRIORIDAD_ANTERIOR = %d> - <PRIORIDAD_NUEVA = %d>",q->id,q->prioridad,(q->prioridad - 1));
             q->prioridad -= 1;
     }
 
@@ -528,6 +535,7 @@ void* hilo_response_worker(void* arg){
 					/* Codigo para DATA_READ, leer data y reenviarla al query_control correspondiente*/
 
                     update_by_data_read(w->query_asignada , msj_recibido->text);
+                    log_info(master_log,"## Se envía un mensaje de lectura de la Query <%d> en el Worker <%d> al Query Control",w->query_asignada,w->worker_id);
 
 				break;
 
@@ -619,6 +627,8 @@ void update_by_disconnect_worker(int id_query) {
             w->libre = true;
             w->query_asignada = -1;
             log_info(master_log, "Worker (fd=%d) liberado por desconexion, query %d finalizada abruptamente.", w->fd, id_query);
+            list_remove_element(lista_workers, w);
+            log_info(master_log, "## Se desconecta el Worker <%d> - Se finaliza la Query <%d> - Cantidad total de Workers: <%d>", w->worker_id , id_query , list_size(lista_workers));
             break;
         }
     }
@@ -714,10 +724,13 @@ void update_by_end(int id_query){
         if (w->query_asignada == id_query) {
             w->libre = true;
             w->query_asignada = -1;
+             log_info(master_log,"## Se terminó la Query <%d> en el Worker <%d>",q_found->id,w->worker_id);
             break;
         }
     }
     pthread_mutex_unlock(&mutex_workers);
+
+   
 
     // Enviar mensaje al QUERY correspondiente informando finalización
     pthread_mutex_lock(&mutex_conexiones);
@@ -770,6 +783,7 @@ void update_by_interrupt (int id_query , int pc){
         if (w->query_asignada == id_query) {
             w->libre = true;
             w->query_asignada = -1;
+            log_info(master_log,"## Se desaloja la Query <%d> (<%d>) del Worker <%d> - Motivo: <PRIORIDAD>", q_found->id , q_found->prioridad , w->worker_id);
             break;
         }
     }
@@ -888,5 +902,7 @@ void* hilo_monitor_conexiones(void* _) {
 
     // aqui hacemos algo magico osea, desalojo de la query de la queue en donde esté y moverla a exit
     // si estaba ejecutando desalojo del worker tamb
+
+    // log_info(master_log,"## Se desaloja la Query <%d> (<%d>) del Worker <%d> - Motivo: <PRIORIDAD>", q_found->id , q_found->prioridad , w->worker_id);
 
  }

@@ -27,6 +27,12 @@ struct MyStructureMessage* recibir_struct(int socket_cliente) {
 
 	message_len = list_remove(valores, 0);
     my_struct->query_id = *message_len;
+    
+    message_len = list_remove(valores, 0);
+    my_struct->worker_id = *message_len;
+
+    message_len = list_remove(valores, 0);
+    my_struct->query_pc = *message_len;
 
 
     
@@ -94,6 +100,10 @@ void enviar_struct(struct MyStructureMessage* my_struct, int socket_cliente) {
 	agregar_a_paquete(paquete, &(my_struct->query_prioridad), sizeof(int));
 
 	agregar_a_paquete(paquete, &(my_struct->query_id), sizeof(int));
+
+    agregar_a_paquete(paquete, &(my_struct->worker_id), sizeof(int));
+
+    agregar_a_paquete(paquete, &(my_struct->query_pc), sizeof(int));
 
 	// Agrega `text` al paquete
     int text_len = strlen(my_struct->text) + 1;
@@ -441,6 +451,8 @@ struct MyStructureMessage* crear_mensaje() {
     msg->response = 0;
     msg->query_prioridad = 0;
     msg->query_id = -1;
+    msg->worker_id = -1;
+    msg->query_pc = 0;
 
     msg->text = "";
     msg->query_name = "";

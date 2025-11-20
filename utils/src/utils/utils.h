@@ -129,6 +129,8 @@ struct MyStructureMessage {
     RESPONSE response;
     int query_prioridad;
     int query_id;
+    int worker_id;
+    int query_pc;
     char * text;
     char * query_name;
     comunicacionWorkerStorage INFOWorkerStorage;
