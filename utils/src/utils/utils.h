@@ -82,6 +82,7 @@ typedef enum
     DATA_READ,
     RTA_STORAGE,
     INTERRUPT,
+    ERROR_WORKER,
     
     
 }REQUEST;
