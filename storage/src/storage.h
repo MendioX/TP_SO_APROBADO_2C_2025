@@ -10,8 +10,8 @@
 #include <stdbool.h>
 #include <commons/bitarray.h>
 #include <sys/mman.h>
-
-
+#include <errno.h>
+#include <commons/crypto.h>
 
 
 extern char* PUERTO_ESCUCHA;
@@ -59,6 +59,8 @@ void crear_initial_file_tag();
 void crear_initial_file_tag_arch_metadata();
 
 void crear_initial_file_tag_carp_log_blocks();
+
+void crear_initial_file_tag_bloque_log();
 
 void crear_bloque_fisico_0000();
 

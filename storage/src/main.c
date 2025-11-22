@@ -60,6 +60,19 @@ int main(int argc, char *argv[])
 	{
 		log_info(storage_log, "entra en el falso del fresh");
 	}
+	
+	int i;
+	int fs_size = atoi(FS_SIZE);
+	int block_size = atoi(BLOCK_SIZE);
+
+	int tamaño_bit_map = fs_size / block_size;
+
+	for(i=0;i<tamaño_bit_map; i++){
+		log_info(storage_log, "test de bit n:%d", bitarray_test_bit(bitarray, i));
+
+	}
+
+	
 
 	pthread_t server;
 
@@ -83,22 +96,29 @@ void inicializar_fz_nuevo()
 	eliminar_physical_blocks_anterior();
 	eliminar_files_anterior();
 
+	/*Crea estructuras*/
 	crear_bitmap();
 	crear_blocks_hash_index();
 	crear_directorio_physical_blocks();
 	crear_bloque_fisico_0000();
 	crear_directorio_files();
-	
+
+	/*Crea init_file*/
 	crear_initial_file();
 	crear_initial_file_tag();
 	crear_initial_file_tag_arch_metadata();
 	crear_initial_file_tag_carp_log_blocks();
-	//crear_initial_file_tag_bloque_log();
+	crear_initial_file_tag_bloque_log();
+	bitarray_set_bit(bitarray, 0);
+	//asociar_bloque_fis_con_hash();
 
-	/*Hardlink del bloque logico de initial file a bloque0000 fisico*/
+	char *digest = crypto_md5("", 12);
 
-/*
 
+}
+
+	void crear_initial_file_tag_bloque_log()
+	{
 	char *arch_origen_path = string_new();
 	string_append(&arch_origen_path, PUNTO_MONTAJE);
 	string_append(&arch_origen_path, "/physical_blocks/");
@@ -109,62 +129,34 @@ void inicializar_fz_nuevo()
 	string_append(&hard_link_path, "/files/initial_file/BASE/");
 	string_append(&hard_link_path, "logical_blocks/000000.dat");
 
-	const char *original_file = arch_origen_path;  
-    const char *hard_link = hard_link_path;
-
-    // Crea el hard link
-    if (link(original_file, hard_link) == 0) {
-        printf("Hard link creado correctamente: %s -> %s\n", hard_link, original_file);
-    } else {
-        printf("Error creando el hard link");
-    }
-
-/*	
-	const char* archivo_inic = arch_inicio_enlace_path;
-
-	const char* archivo_fin = arch_fin_enlace_path;
-	
-int devlink;
-	
-	devlink = link(archivo_fin, archivo_inic);
-
-	if(devlink == 0){
-		log_info(storage_log, "hardlink realizado correctamente");
+    if (link(arch_origen_path, hard_link_path) == 0)
+	    log_info(storage_log, "Hard link creado correctamente");
+	else 
+        log_info(storage_log, "Error creando el hard link:%s", strerror(errno));
 	}
-	else{
-		log_info(storage_log, "hardlink incorrecto");
-	}*/
-}
 
-
-	//crear_initial_file_tag_logical_blocks();
-	//crear_initial_file_tag_logical_block();
-	
-    //crear_file_tag(file,tag);
-      // cuantos bloques necesito?
 
 void crear_bloque_fisico_0000()
 {
 	char *path = string_new();
 	string_append(&path, PUNTO_MONTAJE);
 	string_append(&path, "/physical_blocks/");
-	string_append(&path, "block0000.dat");
-	
 	verificar_dir(path);
 
+	char*file_path = string_duplicate(path);
+	string_append(&file_path, "block0000.dat");
+
+	FILE *archivo_bloque_0000 = fopen(file_path, "wb");
+	if (archivo_bloque_0000 == NULL) 
+	{
+    	log_info(storage_log, "Error creando archivo: %s", strerror(errno));
+	} 
+	else {
+    fclose(archivo_bloque_0000);
+    log_info(storage_log, "archivo fisico bloque 0000 creado", file_path);
+}
 }
 
-/*
-void crear_initial_file_tag_bloque_log()
-{
-	char *files_path = string_new();
-	string_append(&files_path, PUNTO_MONTAJE);
-	string_append(&files_path, "/files/initial_file/BASE/");
-	string_append(&files_path, "logical_blocks/000000.dat");
-
-	verificar_dir(files_path);
-
-}*/
 
 void crear_initial_file_tag_carp_log_blocks()
 {
@@ -430,6 +422,9 @@ void iniciar_config()
 {
 
 	t_config *storage_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/storage/configs/storage1.cfg", archivo_config));
+
+	//t_config *storage_config = config_create(archivo_config);
+
 
 	if (storage_config == NULL)
 	{
