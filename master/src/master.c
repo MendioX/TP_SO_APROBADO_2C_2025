@@ -510,7 +510,7 @@ void* hilo_response_worker(void* arg){
 			case DESCONEXION:
 
 			log_info(master_log,"SE HA PERDIDO LA CONEXION CON EL WORKER");
-			// update structs por desconexion del workerzzzzzzzzzzzzzzzzzzzzzzzzn                                                        ·ßvvvvvvvvvvvvvvvvvvvggggggggn       +4aznnnn<<<<<<<<<<<<<<u←
+			// update structs por desconexion del worker
 				
 			update_by_disconnect_worker(w->query_asignada); // manejamos la situacion con la query asignanda en ese momento.
 			return;
