@@ -393,6 +393,7 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 }
 
 // no implementado aún
+/*
 void update_master_structs(int query_id, int fd_worker){
 		
 			// termina la query
@@ -470,7 +471,7 @@ void update_master_structs(int query_id, int fd_worker){
 		
 	
 }
-
+ */
 
 void* hilo_aging() {
     while (1) {
@@ -757,6 +758,7 @@ void update_by_end(int id_query){
     // Mover la query a EXIT
     pthread_mutex_lock(&mutex_exit);
     q_found->estado = STATE_EXIT;
+    q_found->pc
     queue_push(q_exit, q_found);
     pthread_mutex_unlock(&mutex_exit);
 
@@ -773,11 +775,11 @@ void update_by_end(int id_query){
     }
     pthread_mutex_unlock(&mutex_workers);
 
-   
+    sem_post(&sem_worker_libre); // aviso que liberamos worker
 
     // Enviar mensaje al QUERY correspondiente informando finalización
     pthread_mutex_lock(&mutex_conexiones);
-    conexion_t* conn = dictionary_get(conexiones, string_itoa(id_query));
+    conexion_t* conn = dictionary_remove(conexiones, string_itoa(id_query));
     pthread_mutex_unlock(&mutex_conexiones);
 
     if (conn) {
@@ -790,6 +792,7 @@ void update_by_end(int id_query){
         msg->query_name = strdup(q_found->archivo_query);
         enviar_struct(msg, conn->fd);
         free(msg);
+        close(conn->fd);
     }
 }
 
@@ -877,63 +880,42 @@ void* hilo_monitor_conexiones(void* _) {
 
         pthread_mutex_lock(&mutex_conexiones);
 
-        t_list* keys = dictionary_keys(conexiones); // obtenemos todas las claves actuales
+        t_list* keys = dictionary_keys(conexiones);
 
         for (int i = 0; i < list_size(keys); i++) {
             char* key = list_get(keys, i);
             conexion_t* conn = dictionary_get(conexiones, key);
             if (conn == NULL || !conn->active) continue;
 
+            // 🔥 Solo procesamos los módulos QUERY
+            if (conn->module_name != QUERY) 
+                continue;
+
             char buffer;
             int resultado = recv(conn->fd, &buffer, 1, MSG_PEEK | MSG_DONTWAIT);
 
             if (resultado == 0) {
                 // 🔴 Desconexión detectada
-                log_warning(master_log, "Se detectó desconexión del módulo %d (fd=%d, id=%s)",
-                            conn->module_name, conn->fd, key);
+                log_warning(master_log,
+                            "Se detectó desconexión del módulo QUERY_CONTROL (fd=%d, id=%d)",
+                            conn->fd, conn->id);
 
                 conn->active = false;
                 close(conn->fd);
 
-                // Acción según el tipo de módulo
-                switch (conn->module_name) {
-                    case WORKER:
-                        pthread_mutex_lock(&mutex_workers);
-                        for (int j = 0; j < list_size(lista_workers); j++) {
-                            worker* w = list_get(lista_workers, j);
-                            if (w->fd == conn->fd) {
-                                if (!w->libre) {
-                                    update_by_disconnect_worker(w->query_asignada);
-                                }
-                                w->libre = true;
-                                w->query_asignada = -1;
-                                break;
-                            }
-                        }
-                        pthread_mutex_unlock(&mutex_workers);
-                        break;
+                // Acción para QUERY desconectado
+                update_by_disconnect_query(conn->id);
 
-                    case QUERY:
-                        log_info(master_log, "Query %d desconectada abruptamente (fd=%d)", conn->id, conn->fd);
-                        // Aquí podrías moverla a EXIT o marcarla como cancelada.
-                        update_by_disconnect_query(conn->id);
-                        break;
-
-                    default:
-                        log_info(master_log, "Desconexión de módulo desconocido (fd=%d)", conn->fd);
-                        break;
-                }
-
-                // Eliminamos la conexión del diccionario
+                // Eliminar del diccionario
                 dictionary_remove_and_destroy(conexiones, key, free);
-            } 
+            }
             else if (resultado < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
-                log_error(master_log, "Error al monitorear fd=%d: %s", conn->fd, strerror(errno));
+                log_error(master_log, "Error al monitorear fd=%d: %s",
+                          conn->fd, strerror(errno));
             }
         }
 
         list_destroy_and_destroy_elements(keys, free);
-
         pthread_mutex_unlock(&mutex_conexiones);
     }
 
@@ -941,11 +923,116 @@ void* hilo_monitor_conexiones(void* _) {
 }
 
 
- update_by_disconnect_query(int id_query){
+void update_by_disconnect_query(int id_query) {
+    query_t* q_found = NULL;
+    worker* w_found = NULL;
 
-    // aqui hacemos algo magico osea, desalojo de la query de la queue en donde esté y moverla a exit
-    // si estaba ejecutando desalojo del worker tamb
+    // -----------------------------
+    // 1. Buscar en READY
+    // -----------------------------
+    pthread_mutex_lock(&mutex_ready);
+    for (int i = 0; i < list_size(q_ready->elements); i++) {
+        query_t* q = list_get(q_ready->elements, i);
+        if (q->id == id_query) {
+            q_found = q;
+            list_remove(q_ready->elements, i);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_ready);
 
-    // log_info(master_log,"## Se desaloja la Query <%d> (<%d>) del Worker <%d> - Motivo: <PRIORIDAD>", q_found->id , q_found->prioridad , w->worker_id);
+    // -----------------------------
+    // 2. Buscar en EXEC (si no estaba en READY)
+    // -----------------------------
 
- }
+    bool in_exec = false;
+
+    if (q_found == NULL) {
+        pthread_mutex_lock(&mutex_exec);
+
+        for (int i = 0; i < list_size(q_exec->elements); i++) {
+            query_t* q = list_get(q_exec->elements, i);
+            if (q->id == id_query) {
+                q_found = q;
+                list_remove(q_exec->elements, i);
+                in_exec = true;
+                break;
+            }
+        }
+
+        pthread_mutex_unlock(&mutex_exec);
+    }
+
+    // -----------------------------
+    // 3. Si tampoco estaba en EXEC, revisar EXIT (no hacemos nada)
+    // -----------------------------
+    if (q_found == NULL) {
+        pthread_mutex_lock(&mutex_exit);
+
+        for (int i = 0; i < list_size(q_exit->elements); i++) {
+            query_t* q = list_get(q_exit->elements, i);
+            if (q->id == id_query) {
+                log_warning(master_log,
+                    "Query <%d> ya estaba en EXIT por desconexión previa", id_query);
+                pthread_mutex_unlock(&mutex_exit);
+                return;
+            }
+        }
+
+        pthread_mutex_unlock(&mutex_exit);
+    }
+
+    // -----------------------------
+    // 4. Si estaba ejecutándose → desalojar worker
+    // -----------------------------
+    if (q_found != NULL && in_exec == true) {
+        pthread_mutex_lock(&mutex_workers);
+
+        for (int i = 0; i < list_size(lista_workers); i++) {
+            worker* w = list_get(lista_workers, i);
+
+            if (!w->libre && w->query_asignada == id_query) {
+                w_found = w;
+
+                // Enviar interrupción al worker
+                
+
+                struct MyStructureMessage* msg = crear_mensaje();
+
+                msg->message_code = COD_1;
+                msg->modulo_name = MASTER;
+                msg->request = INTERRUPT;
+                msg->response = OK;
+                msg->text = "DESCONEXION DE QUERY";
+                enviar_struct(msg,w->fd);
+
+
+                // marcar como libre
+                w->libre = true;
+                w->query_asignada = -1;
+
+                // liberar slot en scheduler
+                sem_post(&sem_worker_libre);
+
+                log_info(master_log,
+                    "## Se desaloja la Query <%d> (<%d>) del Worker <%d> - Motivo: <DESCONEXIÓN QUERY>",
+                    q_found->id, q_found->prioridad, w->worker_id);
+
+                break;
+            }
+        }
+
+        pthread_mutex_unlock(&mutex_workers);
+    }
+
+    // -----------------------------
+    // 5. Mover la Query a EXIT
+    // -----------------------------
+    pthread_mutex_lock(&mutex_exit);
+    queue_push(q_exit, q_found);
+    pthread_mutex_unlock(&mutex_exit);
+
+    log_warning(master_log,
+        "Query <%d> movida a EXIT por desconexión del módulo QUERY (motivo: cliente desconectado)",
+        id_query);
+}
