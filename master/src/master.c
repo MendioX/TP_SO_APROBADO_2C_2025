@@ -616,7 +616,7 @@ bool _esta_libre(void* elem) {
 
 void update_by_disconnect_worker(int id_query) {
  
-
+ pthread_mutex_lock(&mutex_conexiones);
  pthread_mutex_lock(&mutex_workers);
 
     worker* w_encontrado = NULL;
@@ -663,9 +663,9 @@ void update_by_disconnect_worker(int id_query) {
     char* clave = string_itoa(w_copia.conexion_id);
 
     if (dictionary_has_key(conexiones, clave)) {
-        pthread_mutex_lock(&mutex_conexiones);
+        
         conexion_t* c = dictionary_remove(conexiones, clave);
-        pthread_mutex_unlock(&mutex_conexiones);
+        
         free(c);     // liberar memoria
         log_info(master_log,
             "Conexion del Worker <%d> eliminada del diccionario 'conexiones'.",
@@ -722,6 +722,13 @@ void update_by_disconnect_worker(int id_query) {
 		// msg->query_prioridad = q_element_exec->prioridad;
 		enviar_struct(msg,query_desconectada->fd);
 
+        // elimino la query del registro de conexiones
+        clave = string_itoa(query_desconectada->id);
+        
+        conexion_t* c = dictionary_remove(conexiones, clave);
+        pthread_mutex_unlock(&mutex_conexiones);
+        free(c);     // liberar memoria
+        
 
 
 
@@ -734,8 +741,8 @@ void update_by_disconnect_worker(int id_query) {
 
 
 void update_by_end(int id_query){
-
-        pthread_mutex_lock(&mutex_exec);
+    pthread_mutex_lock(&mutex_conexiones);
+    pthread_mutex_lock(&mutex_exec);
     query* q_found = NULL;
     int size = queue_size(q_exec);
 
@@ -758,7 +765,6 @@ void update_by_end(int id_query){
     // Mover la query a EXIT
     pthread_mutex_lock(&mutex_exit);
     q_found->estado = STATE_EXIT;
-    q_found->pc
     queue_push(q_exit, q_found);
     pthread_mutex_unlock(&mutex_exit);
 
@@ -778,7 +784,7 @@ void update_by_end(int id_query){
     sem_post(&sem_worker_libre); // aviso que liberamos worker
 
     // Enviar mensaje al QUERY correspondiente informando finalización
-    pthread_mutex_lock(&mutex_conexiones);
+    
     conexion_t* conn = dictionary_remove(conexiones, string_itoa(id_query));
     pthread_mutex_unlock(&mutex_conexiones);
 
@@ -924,7 +930,7 @@ void* hilo_monitor_conexiones(void* _) {
 
 
 void update_by_disconnect_query(int id_query) {
-    query_t* q_found = NULL;
+    query* q_found = NULL;
     worker* w_found = NULL;
 
     // -----------------------------
@@ -932,7 +938,7 @@ void update_by_disconnect_query(int id_query) {
     // -----------------------------
     pthread_mutex_lock(&mutex_ready);
     for (int i = 0; i < list_size(q_ready->elements); i++) {
-        query_t* q = list_get(q_ready->elements, i);
+        query* q = list_get(q_ready->elements, i);
         if (q->id == id_query) {
             q_found = q;
             list_remove(q_ready->elements, i);
@@ -951,7 +957,7 @@ void update_by_disconnect_query(int id_query) {
         pthread_mutex_lock(&mutex_exec);
 
         for (int i = 0; i < list_size(q_exec->elements); i++) {
-            query_t* q = list_get(q_exec->elements, i);
+            query* q = list_get(q_exec->elements, i);
             if (q->id == id_query) {
                 q_found = q;
                 list_remove(q_exec->elements, i);
@@ -970,7 +976,7 @@ void update_by_disconnect_query(int id_query) {
         pthread_mutex_lock(&mutex_exit);
 
         for (int i = 0; i < list_size(q_exit->elements); i++) {
-            query_t* q = list_get(q_exit->elements, i);
+            query* q = list_get(q_exit->elements, i);
             if (q->id == id_query) {
                 log_warning(master_log,
                     "Query <%d> ya estaba en EXIT por desconexión previa", id_query);
