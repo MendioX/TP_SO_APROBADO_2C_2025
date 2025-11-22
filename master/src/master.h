@@ -16,6 +16,7 @@ typedef struct {
 
 
 typedef struct {
+    int conexion_id;
     int worker_id;
     int fd;        // file descriptor del socket del worker
     bool libre;    // indica si está libre o no
@@ -73,7 +74,7 @@ void * hilo_planificacion(); // hilo que se activa una vez que tenemos querys y 
 
 void * hilo_aging();
 
-void* hilo_response_worker(void* fd_worker_ptr);
+void* hilo_response_worker(void* arg);
 
 void* hilo_monitor_conexiones(void* _);
 

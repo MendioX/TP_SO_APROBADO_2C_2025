@@ -139,6 +139,7 @@ while (true)
 										nuevo->fd = fd_nuevo_cliente;
 										nuevo->libre = true;  // al inicio lo podés marcar como libre
                                         nuevo->worker_id = msj_recibido->worker_id;
+                                        nuevo->conexion_id = id_global_counter;
 											list_add(lista_workers, nuevo);
 
 											sem_post(&sem_worker_libre);
@@ -334,10 +335,9 @@ void asignar_a_worker_fifo(query* q_element_exec){
 
     worker* worker_element = list_find(lista_workers, _esta_libre);
 
-	if ( strcmp(ALGORITMO_PLANIFICACION, "FIFO") == 0){
     if (worker_element == NULL) {
         // Esto no debería pasar porque usamos semáforo sem_worker_libre
-        log_error(master_log, "No se encontró worker libre, algo está mal");
+        log_error(master_log, "No se encontró worker libre, algo está mal -  Query <%d>", q_element_exec->id);  
         pthread_mutex_unlock(&mutex_workers);
         return;
 		} else {
@@ -349,7 +349,6 @@ void asignar_a_worker_fifo(query* q_element_exec){
 		}
 
 
-	}
     
 	pthread_mutex_unlock(&mutex_workers);
 
@@ -393,7 +392,7 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 
 }
 
-
+// no implementado aún
 void update_master_structs(int query_id, int fd_worker){
 		
 			// termina la query
@@ -460,7 +459,7 @@ void update_master_structs(int query_id, int fd_worker){
 				w->libre = true;
 				w->query_asignada = -1;
 			}
-			*/
+			
 
 			pthread_mutex_unlock(&mutex_workers);
 
@@ -511,7 +510,7 @@ void* hilo_response_worker(void* arg){
 			case DESCONEXION:
 
 			log_info(master_log,"SE HA PERDIDO LA CONEXION CON EL WORKER");
-			// update structs por desconexion del worker
+			// update structs por desconexion del workerzzzzzzzzzzzzzzzzzzzzzzzzn                                                        ·ßvvvvvvvvvvvvvvvvvvvggggggggn       +4aznnnn<<<<<<<<<<<<<<u←
 				
 			update_by_disconnect_worker(w->query_asignada); // manejamos la situacion con la query asignanda en ese momento.
 			return;
@@ -615,27 +614,71 @@ bool _esta_libre(void* elem) {
 
 
 void update_by_disconnect_worker(int id_query) {
-    // 1. Avisar al módulo Query Control sobre la desconexión abrupta
-    
+ 
 
-    // 2. Buscar en la lista de workers quién tenía asignada esa query y marcarlo libre
-    pthread_mutex_lock(&mutex_workers);
+ pthread_mutex_lock(&mutex_workers);
 
+    worker* w_encontrado = NULL;
+    int index = -1;
+
+    // Buscar el worker asociado a la query
     for (int i = 0; i < list_size(lista_workers); i++) {
         worker* w = list_get(lista_workers, i);
+
         if (w->query_asignada == id_query) {
-            w->libre = true;
-            w->query_asignada = -1;
-            log_info(master_log, "Worker (fd=%d) liberado por desconexion, query %d finalizada abruptamente.", w->fd, id_query);
-            list_remove_element(lista_workers, w);
-            log_info(master_log, "## Se desconecta el Worker <%d> - Se finaliza la Query <%d> - Cantidad total de Workers: <%d>", w->worker_id , id_query , list_size(lista_workers));
+            w_encontrado = w;
+            index = i;
             break;
         }
     }
 
+    if (w_encontrado == NULL) {
+        log_error(master_log,
+            "No se encontró worker asociado a la query <%d> durante desconexión.",
+            id_query);
+        pthread_mutex_unlock(&mutex_workers);
+        return;
+    }
+
+    // Hacer copia para log si hace falta
+    worker w_copia = *w_encontrado;
+
+    log_info(master_log,
+        "Worker <%d> (fd=%d) se desconectó mientras ejecutaba query <%d>.",
+        w_copia.worker_id, w_copia.fd, w_copia.query_asignada);
+
+    // 1. Eliminarlo de lista_workers
+    list_remove(lista_workers, index);
+
+    log_info(master_log,
+        "Worker <%d> eliminado de lista_workers. Workers activos: %d",
+        w_copia.worker_id, list_size(lista_workers));
+
     pthread_mutex_unlock(&mutex_workers);
 
-    // 3. Mover la query desde la cola EXEC a la cola EXIT
+
+
+     // 2. Eliminarlo del dictionary de conexiones
+    char* clave = string_itoa(w_copia.conexion_id);
+
+    if (dictionary_has_key(conexiones, clave)) {
+        pthread_mutex_lock(&mutex_conexiones);
+        conexion_t* c = dictionary_remove(conexiones, clave);
+        pthread_mutex_unlock(&mutex_conexiones);
+        free(c);     // liberar memoria
+        log_info(master_log,
+            "Conexion del Worker <%d> eliminada del diccionario 'conexiones'.",
+            w_copia.worker_id);
+    } else {
+        log_error(master_log,
+            "Clave <%s> no encontrada en diccionario 'conexiones' para worker <%d>.",
+            clave, w_copia.worker_id);
+    }
+
+    free(clave);
+
+
+     // 3. Mover la query desde la cola EXEC a la cola EXIT
     pthread_mutex_lock(&mutex_exec);
     t_list* lista_exec = queue_create();
 
@@ -681,8 +724,8 @@ void update_by_disconnect_worker(int id_query) {
 
 
 
-
         log_info(master_log, "Query %d movida a cola EXIT por desconexion.", id_query);
+        log_info(master_log, "## Se desconecta el Worker <%d> - Se finaliza la Query <%d> - Cantidad total de Workers: <%d>",w_copia.worker_id , id_query , list_size(lista_workers));
     } else {
         log_warning(master_log, "Query %d no encontrada en EXEC al intentar moverla a EXIT.", id_query);
     }
