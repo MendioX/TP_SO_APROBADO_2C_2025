@@ -12,6 +12,8 @@
 #include <sys/mman.h>
 #include <errno.h>
 #include <commons/crypto.h>
+#include <commons/config.h>
+
 
 
 extern char* PUERTO_ESCUCHA;
@@ -63,6 +65,8 @@ void crear_initial_file_tag_carp_log_blocks();
 void crear_initial_file_tag_bloque_log();
 
 void crear_bloque_fisico_0000();
+
+void crear_file_tag(char* file, char* tag);
 
 void* atender_peticiones(void* fd_cliente_conectado);
 //void inicializar_file_system();
