@@ -10,6 +10,8 @@ char *ALGORITMO_REEMPLAZO = NULL;
 char *PATH_SCRIPTS = NULL;
 char *LOG_LEVEL = NULL;
 
+void* queryControl(char* nombreQuery);
+
 void iniciar_config()
 {
 
@@ -55,7 +57,7 @@ void *worker_main() {
         case PAQUETE:
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-            programCounter = recibido->pc;
+            programCounter = recibido->message_code; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
 
             if (recibido->modulo_name == MASTER)
             {
@@ -63,11 +65,11 @@ void *worker_main() {
                     log_info(worker_log,"QUERY RECIBIDA: %s", recibido->query_name);  
 
                     if(ejecutando == false){
-                        pthread_create(&hiloEjecucion, NULL, (void*)queryControl, recibido->query_name);
+                        pthread_create(&hiloEjecucion, NULL, queryControl, recibido->query_name);
                         pthread_detach(hiloEjecucion);
                         free(recibido);
                     } else {
-                        log_info(worker_log, "Quiso iniciarse una query pero no se desalojo o termino la anterior, rechazando solicitud")
+                        log_info(worker_log, "Quiso iniciarse una query pero no se desalojo o termino la anterior, rechazando solicitud");
                     }
                 }
 
@@ -392,7 +394,7 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
     return msg;
 }
 
-void queryControl(char* nombreQuery){ 
+void* queryControl(char* nombreQuery){ 
     ejecutando = true;
     loguearNombreQuery = nombreQuery;
     
