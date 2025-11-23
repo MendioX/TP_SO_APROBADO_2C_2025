@@ -94,7 +94,7 @@ void update_by_disconnect_query(int id_query);
 
 void update_by_disconnect_worker(int id_query);
 
-void update_by_end(int id_query);
+void update_by_end(int id_query ,  int pc_update);
 
 void update_by_interrupt (int id_query , int pc);
 
@@ -109,4 +109,5 @@ query* obtener_query_mayor_prioridad(t_queue* q_ready);
 query* obtener_query_menor_prioridad(t_queue* q_exec); 
 bool _esta_libre(void* elem);
 
+void log_status_queues(); 
 #endif

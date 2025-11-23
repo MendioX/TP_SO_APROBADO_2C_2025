@@ -152,7 +152,7 @@ while (true)
 
 
 						id_global_counter++;
-
+                         log_status_queues();
 					break;
 
 
@@ -318,7 +318,7 @@ void asignar_a_worker_libre(worker* worker_libre , query* q_element_exec){
 
     // 🚀 Enviar la query al worker vía socket
 
-     enviar_query_a_worker(&worker_libre, q_element_exec);
+     enviar_query_a_worker(worker_libre, q_element_exec);
 
 }
 
@@ -357,7 +357,7 @@ void asignar_a_worker_fifo(query* q_element_exec){
 
     // 🚀 Enviar la query al worker vía socket
 
-     enviar_query_a_worker(&worker_element, q_element_exec);
+     enviar_query_a_worker(worker_element, q_element_exec);
 
     // No posteamos sem_worker_libre aquí, porque el worker aún está ocupado.
     // Lo haremos cuando el worker nos avise que terminó.
@@ -382,7 +382,8 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 
 		worker* worker_copy = malloc(sizeof(worker));
 		*worker_copy = *worker_element; // copia por valor toda la estructura
-
+        log_info(master_log,"worker_element FD=%d ", worker_element->fd );
+        log_info(master_log,"worker_copy FD=%d ", worker_copy->fd );
 	
 		pthread_t thread_id_server;
 		pthread_create(&thread_id_server, NULL, hilo_response_worker, worker_copy);
@@ -498,13 +499,15 @@ void aumentar_prioridades(){
 
 void* hilo_response_worker(void* arg){
 
-	 worker* w = (worker*)arg;
+    
 
+	 worker* w = (worker*)arg;
+    log_info(master_log,"ESPERANDO RESPONSE WORKER ... FD = %d", w->fd);
 	while (true)
 	{
 		int cod_op = recibir_operacion(w->fd);
 
-		struct MyStructureMessage* msj_recibido = recibir_struct(w->fd);
+		
 
 		switch (cod_op) {
 
@@ -515,18 +518,19 @@ void* hilo_response_worker(void* arg){
 				
 			update_by_disconnect_worker(w->query_asignada); // manejamos la situacion con la query asignanda en ese momento.
 			return;
+            break;
 			case MENSAJE:
 				log_info(master_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
 			break;
 			case PAQUETE:
 
-
+                struct MyStructureMessage* msj_recibido = recibir_struct(w->fd);
 				switch (msj_recibido->request)
 				{
 				case END_QUERY:
 					/* Codigo para finalizar QUERY */
-
-                    update_by_end(w->query_asignada);
+                    log_info(master_log,"EJECUTANDO - update_by_end ");
+                    update_by_end(w->query_asignada , msj_recibido->query_pc);
 					
 					return;
 
@@ -716,7 +720,7 @@ void update_by_disconnect_worker(int id_query) {
 
 		msg->message_code = COD_1;
 		msg->modulo_name = MASTER;
-		msg->request = END_QUERY;
+		msg->request = ERROR_WORKER;
 		msg->response = OK;
 		msg->text = "Se finalizo la query por Desconexion del WORKER";
 		// msg->query_prioridad = q_element_exec->prioridad;
@@ -740,7 +744,7 @@ void update_by_disconnect_worker(int id_query) {
 }
 
 
-void update_by_end(int id_query){
+void update_by_end(int id_query , int pc_update){
     pthread_mutex_lock(&mutex_conexiones);
     pthread_mutex_lock(&mutex_exec);
     query* q_found = NULL;
@@ -765,6 +769,7 @@ void update_by_end(int id_query){
     // Mover la query a EXIT
     pthread_mutex_lock(&mutex_exit);
     q_found->estado = STATE_EXIT;
+    q_found->pc = pc_update;
     queue_push(q_exit, q_found);
     pthread_mutex_unlock(&mutex_exit);
 
@@ -797,7 +802,7 @@ void update_by_end(int id_query){
         msg->text = "Query finalizada correctamente";
         msg->query_name = strdup(q_found->archivo_query);
         enviar_struct(msg, conn->fd);
-        free(msg);
+        // free(msg);
         close(conn->fd);
     }
 }
@@ -921,7 +926,7 @@ void* hilo_monitor_conexiones(void* _) {
             }
         }
 
-        list_destroy_and_destroy_elements(keys, free);
+        // list_destroy_and_destroy_elements(keys, free);
         pthread_mutex_unlock(&mutex_conexiones);
     }
 
@@ -942,6 +947,7 @@ void update_by_disconnect_query(int id_query) {
         if (q->id == id_query) {
             q_found = q;
             list_remove(q_ready->elements, i);
+            sem_wait(&sem_query_ready);
             break;
         }
     }
@@ -1041,4 +1047,58 @@ void update_by_disconnect_query(int id_query) {
     log_warning(master_log,
         "Query <%d> movida a EXIT por desconexión del módulo QUERY (motivo: cliente desconectado)",
         id_query);
+
+    log_status_queues();
+}
+
+
+
+
+
+void log_status_queues() {
+    pthread_mutex_lock(&mutex_ready);
+    pthread_mutex_lock(&mutex_exec);
+    pthread_mutex_lock(&mutex_exit);
+
+    // --- READY ---
+    char buffer_ready[256] = "READY [ ";
+    for (int i = 0; i < list_size(q_ready->elements); i++) {
+        query* q = list_get(q_ready->elements, i);
+        char temp[32];
+        sprintf(temp, "ID:%d ", q->id);
+        strcat(buffer_ready, temp);
+        if (i < list_size(q_ready->elements) - 1) strcat(buffer_ready, ", ");
+    }
+    strcat(buffer_ready, "]");
+
+    // --- EXEC ---
+    char buffer_exec[256] = "EXEC [ ";
+    for (int i = 0; i < list_size(q_exec->elements); i++) {
+        query* q = list_get(q_exec->elements, i);
+        char temp[32];
+        sprintf(temp, "ID:%d ", q->id);
+        strcat(buffer_exec, temp);
+        if (i < list_size(q_exec->elements) - 1) strcat(buffer_exec, ", ");
+    }
+    strcat(buffer_exec, "]");
+
+    // --- EXIT ---
+    char buffer_exit[256] = "EXIT [ ";
+    for (int i = 0; i < list_size(q_exit->elements); i++) {
+        query* q = list_get(q_exit->elements, i);
+        char temp[32];
+        sprintf(temp, "ID:%d ", q->id);
+        strcat(buffer_exit, temp);
+        if (i < list_size(q_exit->elements) - 1) strcat(buffer_exit, ", ");
+    }
+    strcat(buffer_exit, "]");
+
+
+    log_info(master_log, "%s", buffer_ready);
+    log_info(master_log, "%s", buffer_exec);
+    log_info(master_log, "%s", buffer_exit);
+
+    pthread_mutex_unlock(&mutex_exit);
+    pthread_mutex_unlock(&mutex_exec);
+    pthread_mutex_unlock(&mutex_ready);
 }

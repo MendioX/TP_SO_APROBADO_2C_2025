@@ -10,6 +10,14 @@ char *ALGORITMO_REEMPLAZO = NULL;
 char *PATH_SCRIPTS = NULL;
 char *LOG_LEVEL = NULL;
 
+bool ejecutando = false;
+bool desalojado = false;
+bool interrumpido = false;
+char* loguearNombreQuery = NULL;
+int lineaActual;
+int programCounter;
+
+memoriaInterna* MEMORIA;
 void iniciar_config()
 {
 
@@ -34,11 +42,11 @@ void iniciar_config()
 
 void *worker_main() {
 
-    pthread_t hiloEjecucion;
+    //  pthread_t hiloEjecucion;
     ejecutando = false;
 
     log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK, inicializada memoria intera");
-    inicializarMemoriaInterna();
+        // inicializarMemoriaInterna();
 
     while (true)
     {
@@ -55,7 +63,7 @@ void *worker_main() {
         case PAQUETE:
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-            programCounter = recibido->pc;
+            programCounter = recibido->query_pc;
 
             if (recibido->modulo_name == MASTER)
             {
@@ -63,11 +71,28 @@ void *worker_main() {
                     log_info(worker_log,"QUERY RECIBIDA: %s", recibido->query_name);  
 
                     if(ejecutando == false){
-                        pthread_create(&hiloEjecucion, NULL, (void*)queryControl, recibido->query_name);
-                        pthread_detach(hiloEjecucion);
-                        free(recibido);
+                        // pthread_create(&hiloEjecucion, NULL, (void*)queryControl, recibido->query_name);
+                        // pthread_detach(hiloEjecucion);
+                        // free(recibido);
+                           ejecutando = true;
+                            loguearNombreQuery = recibido->query_name;
+
+                            // MOCK MASTER SIMULACION
+                            sleep(10);
+                            log_info(worker_log ,"MOCK PROCESO - Pasaron los 10 segundos, ENVIO END_QUERY");
+                            struct MyStructureMessage* msg_mock = crear_mensaje();
+                            msg_mock->modulo_name = WORKER;
+                            msg_mock->query_pc = 50;
+                            msg_mock->request = END_QUERY;
+                            msg_mock->worker_id = id_worker;
+                            enviar_struct(msg_mock, fd_master);
+
+                            ejecutando = false;
+                           
+                            
+                        
                     } else {
-                        log_info(worker_log, "Quiso iniciarse una query pero no se desalojo o termino la anterior, rechazando solicitud")
+                        log_info(worker_log, "Quiso iniciarse una query pero no se desalojo o termino la anterior, rechazando solicitud");
                     }
                 }
 
@@ -480,3 +505,8 @@ void queryControl(char* nombreQuery){
     //free(MEMORIA);
 }
 
+pagina* obtenerPagina(char* file, char* tag, int numeropagina){
+
+    sleep(1);
+    return NULL;
+}
