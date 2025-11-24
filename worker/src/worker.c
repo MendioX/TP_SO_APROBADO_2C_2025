@@ -10,7 +10,18 @@ char *ALGORITMO_REEMPLAZO = NULL;
 char *PATH_SCRIPTS = NULL;
 char *LOG_LEVEL = NULL;
 
-void* queryControl(char* nombreQuery);
+int programCounter = 0;
+char* loguearNombreQuery = NULL;
+bool ejecutando = false;
+bool interrumpido = false;
+bool desalojado = false;
+int lineaActual = 0;
+char* fileVictima = NULL;
+char* tagVictima = NULL;
+int pagVictima = -1;
+memoriaInterna* MEMORIA;
+
+void* queryControl(void* nombreQuery);
 
 void iniciar_config()
 {
@@ -57,7 +68,7 @@ void *worker_main() {
         case PAQUETE:
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-            programCounter = recibido->message_code; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
+            int programCounter = recibido->message_code; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
 
             if (recibido->modulo_name == MASTER)
             {
@@ -65,7 +76,7 @@ void *worker_main() {
                     log_info(worker_log,"QUERY RECIBIDA: %s", recibido->query_name);  
 
                     if(ejecutando == false){
-                        pthread_create(&hiloEjecucion, NULL, queryControl, recibido->query_name);
+                        pthread_create(&hiloEjecucion, NULL, queryControl, (void*)recibido->query_name);
                         pthread_detach(hiloEjecucion);
                         free(recibido);
                     } else {
@@ -170,13 +181,15 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
     //Uso memcpy por ahora (No se si puede haber conflicto segun lo que haya en archivoQuery)
     memcpy(MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, msg->INFOWorkerStorage.contenido, strlen(msg->INFOWorkerStorage.contenido));
 
-    //Para loguear esto voy a tener que hacer un string sino el %s rompe
+    //Para loguear esto voy a tener que hacer un string sino el %s y %d rompen (No son memoria dinamica asi que se liberan solos cuando termina la funcion)
     char contenidoEscrito[strlen(msg->INFOWorkerStorage.contenido) + 1];
     memcpy(contenidoEscrito, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, strlen(msg->INFOWorkerStorage.contenido));
     contenidoEscrito[strlen(msg->INFOWorkerStorage.contenido)] = '\0';
 
+    int direccionFisica = pag->marco * MEMORIA->tamanioPagina +offset;
+
     log_info(worker_log, "## Query <%s>: - Instrucción realizada: <WRITE>", loguearNombreQuery);
-    log_info(worker_log, "## Query <%s>: Acción: <ESCRIBIR> - Dirección Física: <%d> - Valor: <%s>", loguearNombreQuery, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, contenidoEscrito);
+    log_info(worker_log, "## Query <%s>: Acción: <ESCRIBIR> - Dirección Física: <%d> - Valor: <%s>", loguearNombreQuery, direccionFisica, contenidoEscrito);
 
     //Aplicar retardo de memoria
     usleep(RETARDO_MEMORIA);
@@ -216,8 +229,16 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     // Aplicar retardo de memoria
     usleep(RETARDO_MEMORIA);
 
+
+    //Igual que en WRITE, para loguear esto voy a tener que hacer un string sino el %s y %d rompen (No son memoria dinamica asi que se liberan solos cuando termina la funcion)
+    char contenidoLeido[msg->INFOWorkerStorage.tamanio + 1];
+    memcpy(contenidoLeido, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, msg->INFOWorkerStorage.tamanio);
+    contenidoLeido[msg->INFOWorkerStorage.tamanio] = '\0';
+
+    int direccionFisica = pag->marco * MEMORIA->tamanioPagina +offset;
+
     log_info(worker_log, "## Query <%s>: - Instrucción realizada: <READ>", loguearNombreQuery);
-    log_info(worker_log,"Query <%s>: Acción: <LEER> - Dirección Física: <%d> - Valor: <%s>", loguearNombreQuery, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+ offset, memoriaLeida);
+    log_info(worker_log,"Query <%s>: Acción: <LEER> - Dirección Física: <%d> - Valor: <%s>", loguearNombreQuery, direccionFisica, contenidoLeido);
     
     //Enviar los datos al Master
     enviar_struct(msg1, fd_master);
@@ -317,7 +338,7 @@ void ejecutarEND(){
     msg->message_code = COD_1; //Si termino realmente porque llego al final del archivo le mando COD_1
     if(interrumpido == true){
         msg->message_code = COD_2; //Si termino porque fue desalojada le mando COD_2 (no se si sirve esta diferenciacion)
-        msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera
+        msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
         desalojado = true;
         log_info(worker_log, "## Query <%s>: Desalojada por pedido del Master", loguearNombreQuery);
     }
@@ -394,7 +415,7 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
     return msg;
 }
 
-void* queryControl(char* nombreQuery){ 
+void* queryControl(void* nombreQuery){ 
     ejecutando = true;
     loguearNombreQuery = nombreQuery;
     
@@ -426,7 +447,7 @@ void* queryControl(char* nombreQuery){
         perror("Error al abrir el archivo");
         free(nuevoPath);
         free(pcString);
-        return;
+        return NULL;
     }
     
     printf("Archivo abierto exitosamente!\n");
@@ -436,7 +457,7 @@ void* queryControl(char* nombreQuery){
 
     while (fgets(buffer, sizeof(buffer), f)) {
         
-        if(desalojado == true) return;
+        if(desalojado == true) return NULL;
         
         msg = leerInstruccion(buffer); //devuelve msg para guardar la info que lee la funcion en algun lado y poder meterle todo al switch directo. Además como es posible que le mandemos esa info a storage puede servir
         //Ya esta toda la información necesaria guardada en la estructura msg.
@@ -480,5 +501,6 @@ void* queryControl(char* nombreQuery){
     free(pcString);
     //free(MEMORIA->Memoria);
     //free(MEMORIA);
+    return NULL;
 }
 

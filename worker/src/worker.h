@@ -75,10 +75,22 @@ typedef struct {
 extern memoriaInterna* MEMORIA;
 
 
-//FUNCIONES DE MEMORIA INTERNA Y PAGINACION (usadas por worker.c)
+//FUNCIONES DE MEMORIA INTERNA Y PAGINACION (usadas por worker.c o definidas x comp error)
 void inicializarMemoriaInterna();
 void finalizarMemoriaInterna();
 pagina* obtenerPagina(char* file, char* tag, int numeropagina);
 void flushearPagina(pagina* pagina, file_en_memoria* archivo); //Para aplicar el algoritmo reemplazo
+void* pageFault (char* file, char* tag, int numeropagina);
+
+// --- FUNCIONES DE EJECUCIÓN DE INSTRUCCIONES ---
+void ejecutarCREATE(struct MyStructureMessage* msg);
+void ejecutarTRUNCATE(struct MyStructureMessage* msg);
+void ejecutarWRITE(struct MyStructureMessage* msg);
+void ejecutarREAD(struct MyStructureMessage* msg);
+void ejecutarTAG(struct MyStructureMessage* msg);
+void ejecutarCOMMIT(struct MyStructureMessage* msg);
+void ejecutarFLUSH(struct MyStructureMessage* msg);
+void ejecutarDELETE(struct MyStructureMessage* msg);
+void ejecutarEND(void);
 
 #endif
