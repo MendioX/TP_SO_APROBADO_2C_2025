@@ -66,7 +66,7 @@ void crear_initial_file_tag_bloque_log();
 
 void crear_bloque_fisico_0000();
 
-void crear_file_tag(char* file, char* tag);
+void create(char* file, char* tag);
 
 void* atender_peticiones(void* fd_cliente_conectado);
 //void inicializar_file_system();

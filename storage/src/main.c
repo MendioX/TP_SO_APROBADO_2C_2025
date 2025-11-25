@@ -451,6 +451,12 @@ void * atender_peticiones(void *fd_cliente_conectado)
 			log_info(storage_log, "NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
 			break;
 		case PAQUETE:
+/*harcodeo para pruebas inicio*/
+				msj_recibido ->message_code = COD_2;
+				msj_recibido ->INFOWorkerStorage.instruccion = CREATE;
+/*harcodeo para pruebas fin*/
+
+
 				switch (msj_recibido->message_code)
 				{
 				case COD_1:
@@ -475,6 +481,7 @@ void * atender_peticiones(void *fd_cliente_conectado)
 					msg->request = HANDSHAKE;
 					msg->response = OK;
 					msg->text = "SOY UN STORAGE";
+					//agregar rta del tamanio
 
 					enviar_struct(msg, fd_cliente);
 
@@ -488,7 +495,9 @@ void * atender_peticiones(void *fd_cliente_conectado)
 					{
 						case CREATE:
 						log_info(storage_log, "SE RECIBE CREATE");
-						//crear_file_tag(nombre_file, tag);
+						//create(nombre_file, tag);
+						create("ES_UNA", "PRUEBA");
+						
 						break;
 						case TRUNCATE:
 						log_info(storage_log, "SE RECIBE TRUNCATE");
@@ -535,8 +544,9 @@ Esta operación creará un nuevo File dentro del FS. Para ello recibirá el nomb
 Deberá crear el archivo de metadata en estado WORK_IN_PROGRESS y no asignarle ningún bloque.
 */
 
-void crear_file_tag(char* file, char* tag)
+void create(char* file, char* tag)
 {
+	/*creacion de file*/
 	char *file_path = string_new();
 	string_append(&file_path, PUNTO_MONTAJE);
 	string_append(&file_path, "/files/");
@@ -545,6 +555,7 @@ void crear_file_tag(char* file, char* tag)
 
 	verificar_dir(file_path);
 
+	/*crecion de tag*/
 	char *tag_path = string_new();
 	string_append(&tag_path, PUNTO_MONTAJE);
 	string_append(&tag_path, "/files/");
@@ -554,9 +565,39 @@ void crear_file_tag(char* file, char* tag)
 	
 	verificar_dir(tag_path);
 
+	char *metadata = string_new();
+	string_append(&metadata, tag_path);
+	string_append(&metadata, "/");
+	string_append(&metadata, "metadata.config");
+
+	FILE *archivo_metadata = fopen(metadata, "wb");
+
+	t_config * arch_metadata = config_create(metadata);
+
+	/*config_set_value(t_config*, char *key, char *value);*/
+
+	char * key1 = "TAMAÑO";
+	char * numero_en_string = string_itoa(0);
+	char * key2 = "BLOCKS";
+	char * bloques = "[0]";
+	char * key3 = "ESTADO";
+	char * estado = "WORK_IN_PROGRESS";
+	
+	config_set_value(arch_metadata, key1, numero_en_string );
+	config_set_value(arch_metadata, key2, bloques);
+	config_set_value(arch_metadata, key3, estado );
+
+	config_save(arch_metadata);
+	
+	log_info(storage_log, "archivo de metadata creado");
+}
+
+
+
+
 	///continuar
 
-}
+
 
 
 //truncate_file_tag(nombre_file, tag, tamanio);
