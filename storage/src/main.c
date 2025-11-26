@@ -497,7 +497,9 @@ void * atender_peticiones(void *fd_cliente_conectado)
 						log_info(storage_log, "SE RECIBE CREATE");
 						//create(nombre_file, tag);
 						create("ES_UNA", "PRUEBA");
+						log_info(storage_log, "CREATE FINALIZADO");
 						
+
 						break;
 						case TRUNCATE:
 						log_info(storage_log, "SE RECIBE TRUNCATE");
