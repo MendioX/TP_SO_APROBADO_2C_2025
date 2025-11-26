@@ -64,6 +64,7 @@ extern char* archivo_config;
 extern t_log* master_log ;
 extern int fd_sv_master;
 extern int id_global_counter;
+extern int id_global_counter_workers;
 
 void iniciar_config();
 

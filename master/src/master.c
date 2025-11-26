@@ -15,6 +15,7 @@ t_list* lista_workers;
  t_queue* q_exit;
 
 int id_global_counter = 0;
+int id_global_counter_workers = 9000; // especulamos en que no van a correr 9000 querys durante la vida del sistema :)
 
 
 sem_t sem_query_ready;   // cuántas queries hay en ready
@@ -96,17 +97,14 @@ while (true)
 		
 
 						conexion_t* nueva = malloc(sizeof(conexion_t));
-						nueva->id = id_global_counter;
+						nueva->id =  msj_recibido->modulo_name == QUERY ? string_itoa(id_global_counter) : string_itoa(id_global_counter_workers);
 						nueva->fd = fd_nuevo_cliente;
 						nueva->module_name = msj_recibido->modulo_name;
 						nueva->active = true; 
 
 						//DICCIONARIO PARA ALMACERAR CONEXIONES ACTIVAS DEL MASTER 
-						char* clave = string_itoa(id_global_counter);
+						char* clave = msj_recibido->modulo_name == QUERY ? string_itoa(id_global_counter) : string_itoa(id_global_counter_workers);
 						dictionary_put(conexiones, clave, nueva);
-
-						
-						
 
 
 						free(clave); 
@@ -129,7 +127,7 @@ while (true)
 									sem_post(&sem_query_ready); 
 
                                     log_info(master_log,"## Se conecta un Query Control para ejecutar la Query <%s> con prioridad <%d> - Id asignado: <%d>. Nivel multiprocesamiento <%d>",nueva_query->archivo_query,msj_recibido->query_prioridad,id_global_counter, list_size(lista_workers));
-									
+									id_global_counter++;
 								break;
 
 								case WORKER:
@@ -139,19 +137,19 @@ while (true)
 										nuevo->fd = fd_nuevo_cliente;
 										nuevo->libre = true;  // al inicio lo podés marcar como libre
                                         nuevo->worker_id = msj_recibido->worker_id;
-                                        nuevo->conexion_id = id_global_counter;
+                                        nuevo->conexion_id = id_global_counter_workers;
 											list_add(lista_workers, nuevo);
 
 											sem_post(&sem_worker_libre);
 											sem_post(&sem_master_ready);
                                             log_info(master_log,"## Se conecta el Worker <%d> - Cantidad total de Workers: <%d>",msj_recibido->worker_id , list_size(lista_workers));
-											
+										id_global_counter_workers++;	
 									break;
 								
 								}
 
 
-						id_global_counter++;
+						
                          log_status_queues();
 					break;
 
@@ -642,6 +640,7 @@ void update_by_disconnect_worker(int id_query) {
             "No se encontró worker asociado a la query <%d> durante desconexión.",
             id_query);
         pthread_mutex_unlock(&mutex_workers);
+         pthread_mutex_unlock(&mutex_conexiones);
         return;
     }
 
@@ -685,26 +684,27 @@ void update_by_disconnect_worker(int id_query) {
 
      // 3. Mover la query desde la cola EXEC a la cola EXIT
     pthread_mutex_lock(&mutex_exec);
-    t_list* lista_exec = queue_create();
+    t_list* lista_exec_temp = list_create();
 
     query* query_desconectada = NULL;
 
     // Pasar temporalmente las queries de EXEC a lista_exec
     while (!queue_is_empty(q_exec)) {
         query* q = queue_pop(q_exec);
+        if (q == NULL) continue;
         if (q->id == id_query) {
             query_desconectada = q;
         } else {
-            list_add(lista_exec, q);
+            list_add(lista_exec_temp, q);
         }
     }
 
     // Restaurar el contenido de EXEC
-    for (int i = 0; i < list_size(lista_exec); i++) {
-        queue_push(q_exec, list_get(lista_exec, i));
+    for (int i = 0; i < list_size(lista_exec_temp); i++) {
+        queue_push(q_exec, list_get(lista_exec_temp, i));
     }
 
-    list_destroy(lista_exec);
+    list_destroy(lista_exec_temp);
     pthread_mutex_unlock(&mutex_exec);
 
     // Si encontramos la query, la movemos a EXIT (deberia encontrarse siempre la Query)
