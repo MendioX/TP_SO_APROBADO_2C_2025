@@ -452,8 +452,8 @@ void * atender_peticiones(void *fd_cliente_conectado)
 			break;
 		case PAQUETE:
 /*harcodeo para pruebas inicio*/
-				msj_recibido ->message_code = COD_2;
-				msj_recibido ->INFOWorkerStorage.instruccion = CREATE;
+//				msj_recibido ->message_code = COD_2;
+//				msj_recibido ->INFOWorkerStorage.instruccion = CREATE;
 /*harcodeo para pruebas fin*/
 
 
@@ -481,7 +481,8 @@ void * atender_peticiones(void *fd_cliente_conectado)
 					msg->request = HANDSHAKE;
 					msg->response = OK;
 					msg->text = "SOY UN STORAGE";
-					//agregar rta del tamanio
+					msg->INFOWorkerStorage.tamanio = atoi(BLOCK_SIZE);
+
 
 					enviar_struct(msg, fd_cliente);
 
@@ -503,7 +504,7 @@ void * atender_peticiones(void *fd_cliente_conectado)
 						break;
 						case TRUNCATE:
 						log_info(storage_log, "SE RECIBE TRUNCATE");
-						//truncate_file_tag(nombre_file, tag, tamanio);
+						//truncate(nombre_file, tag, tamanio);
 						break;
 
 						case WRITE:
@@ -593,13 +594,29 @@ void create(char* file, char* tag)
 	
 	log_info(storage_log, "archivo de metadata creado");
 }
+/*TRUNCATE 
+Formato: TRUNCATE <NOMBRE_FILE>:<TAG> <TAMAÑO>
+La instrucción TRUNCATE solicitará al módulo Storage la modificación del tamaño del File y Tag indicados, 
+asignando el tamaño recibido por parámetro (deberá ser múltiplo del tamaño de bloque).
 
+*/
 
+// truncate(nombre_file, tag, tamanio);
+// {
+// 	int block_size = atoi(BLOCK_SIZE)
+// 	if((tamanio % block_size) == 0)
+// 	{
+//       int cant_bloques_nueva = (tamanio/block_size);
 
+// 	  if (cant_bloques_nueva)
 
-	///continuar
+// 	}
+// }
 
-
+// es_multiplo_de_tamanio_bloque(un_num){
+// 	;
+// 	return (un_num % block_size == 0)
+// }
 
 
 //truncate_file_tag(nombre_file, tag, tamanio);
