@@ -54,7 +54,7 @@ int main(int argc, char* argv[]) {
     //Cuando hacen handshake con storage debe recibir un tamaño de página que va a utilizar la memoria interna.
     enviar_struct(msg,fd_storage);
     recibirstruct(msg, fd_storage); 
-    MEMORIA->tamanioPagina = msg->INFOworkerStorage.tamanio;
+    MEMORIA->tamanioPagina = msg->INFOWorkerStorage.tamanio;
 
 
     pthread_t t_worker;
