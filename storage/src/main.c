@@ -16,6 +16,7 @@ t_bitarray *bitarray;
 
 t_config *blocks_hash_index;
 
+
 char *PUERTO_ESCUCHA;
 bool FRESH_START;
 char *PUNTO_MONTAJE;
@@ -60,6 +61,19 @@ int main(int argc, char *argv[])
 	{
 		log_info(storage_log, "entra en el falso del fresh");
 	}
+	
+	int i;
+	int fs_size = atoi(FS_SIZE);
+	int block_size = atoi(BLOCK_SIZE);
+
+	int tamaño_bit_map = fs_size / block_size;
+
+	for(i=0;i<tamaño_bit_map; i++){
+		log_info(storage_log, "test de bit n:%d", bitarray_test_bit(bitarray, i));
+
+	}
+
+	
 
 	pthread_t server;
 
@@ -83,22 +97,71 @@ void inicializar_fz_nuevo()
 	eliminar_physical_blocks_anterior();
 	eliminar_files_anterior();
 
+	/*Crea estructuras*/
 	crear_bitmap();
 	crear_blocks_hash_index();
 	crear_directorio_physical_blocks();
 	crear_bloque_fisico_0000();
 	crear_directorio_files();
-	
+
+	/*Crea init_file*/
 	crear_initial_file();
 	crear_initial_file_tag();
 	crear_initial_file_tag_arch_metadata();
 	crear_initial_file_tag_carp_log_blocks();
-	//crear_initial_file_tag_bloque_log();
+	crear_initial_file_tag_bloque_log();
+	bitarray_set_bit(bitarray, 0);
+	//asociar_bloque_fis_con_hash();
 
-	/*Hardlink del bloque logico de initial file a bloque0000 fisico*/
+	int i;
+	int block_size = atoi(BLOCK_SIZE);
+	char *contenido = malloc(block_size);
+	
+	for(i=0; i < block_size; i++){
+		contenido[i] = 0;
+	}
 
-/*
 
+	char *digest = crypto_md5(contenido, block_size);
+
+	log_info(storage_log, "el resultado de digest es:%s", digest);
+
+  
+  	char *block_hash_index_path = string_new();
+	string_append(&block_hash_index_path, PUNTO_MONTAJE);
+	string_append(&block_hash_index_path, "/blocks_hash_index.config");
+
+	FILE *archivo_bitmap = fopen(block_hash_index_path, "wb");
+
+	blocks_hash_index = config_create(block_hash_index_path);
+
+	char * key1 = digest;
+	char * valor = "BLOCK0";
+	
+	config_set_value(blocks_hash_index, key1, valor );
+
+	config_save(blocks_hash_index);
+
+	log_info(storage_log, "archivo hash actualizado");
+
+	char * path_arch_log = string_new();
+	string_append(&path_arch_log, PUNTO_MONTAJE);	
+	string_append(&path_arch_log, "/files/initial_file/BASE/");
+	string_append(&path_arch_log, "logical_blocks/000000.dat");
+
+	FILE *arch_log = fopen(path_arch_log, "wb");
+    
+	size_t buffer = fwrite(contenido, 1, block_size, arch_log); //No se si es con * antes o no, hay que probar
+		log_debug(storage_log, "Escribi esto: %s", contenido);
+		log_debug(storage_log, "Cant bytes: %zu", buffer);
+		fclose(arch_log);
+	
+	log_info(storage_log, "archivo log actualizado");
+
+}
+
+	void crear_initial_file_tag_bloque_log()
+	{
 	char *arch_origen_path = string_new();
 	string_append(&arch_origen_path, PUNTO_MONTAJE);
 	string_append(&arch_origen_path, "/physical_blocks/");
@@ -109,62 +172,35 @@ void inicializar_fz_nuevo()
 	string_append(&hard_link_path, "/files/initial_file/BASE/");
 	string_append(&hard_link_path, "logical_blocks/000000.dat");
 
-	const char *original_file = arch_origen_path;  
-    const char *hard_link = hard_link_path;
-
-    // Crea el hard link
-    if (link(original_file, hard_link) == 0) {
-        printf("Hard link creado correctamente: %s -> %s\n", hard_link, original_file);
-    } else {
-        printf("Error creando el hard link");
-    }
-
-/*	
-	const char* archivo_inic = arch_inicio_enlace_path;
-
-	const char* archivo_fin = arch_fin_enlace_path;
+    if (link(arch_origen_path, hard_link_path) == 0)
+	    log_info(storage_log, "Hard link creado correctamente");
 	
-int devlink;
-	
-	devlink = link(archivo_fin, archivo_inic);
-
-	if(devlink == 0){
-		log_info(storage_log, "hardlink realizado correctamente");
+	else 
+        log_info(storage_log, "Error creando el hard link:%s", strerror(errno));
 	}
-	else{
-		log_info(storage_log, "hardlink incorrecto");
-	}*/
-}
 
-
-	//crear_initial_file_tag_logical_blocks();
-	//crear_initial_file_tag_logical_block();
-	
-    //crear_file_tag(file,tag);
-      // cuantos bloques necesito?
 
 void crear_bloque_fisico_0000()
 {
 	char *path = string_new();
 	string_append(&path, PUNTO_MONTAJE);
 	string_append(&path, "/physical_blocks/");
-	string_append(&path, "block0000.dat");
-	
 	verificar_dir(path);
 
+	char*file_path = string_duplicate(path);
+	string_append(&file_path, "block0000.dat");
+
+	FILE *archivo_bloque_0000 = fopen(file_path, "wb");
+	if (archivo_bloque_0000 == NULL) 
+	{
+    	log_info(storage_log, "Error creando archivo: %s", strerror(errno));
+	} 
+	else {
+    fclose(archivo_bloque_0000);
+    log_info(storage_log, "archivo fisico bloque 0000 creado", file_path);
+}
 }
 
-/*
-void crear_initial_file_tag_bloque_log()
-{
-	char *files_path = string_new();
-	string_append(&files_path, PUNTO_MONTAJE);
-	string_append(&files_path, "/files/initial_file/BASE/");
-	string_append(&files_path, "logical_blocks/000000.dat");
-
-	verificar_dir(files_path);
-
-}*/
 
 void crear_initial_file_tag_carp_log_blocks()
 {
@@ -184,11 +220,25 @@ void crear_initial_file_tag_arch_metadata()
 
 	FILE *archivo_metadata = fopen(initial_file_tag_arch_metadata_path, "wb");
 
-	t_config * initial_file_tag_arch_metadata = config_create(&initial_file_tag_arch_metadata_path);
+	t_config * initial_file_tag_arch_metadata = config_create(initial_file_tag_arch_metadata_path);
 
+	/*config_set_value(t_config*, char *key, char *value);*/
+
+	char * key1 = "TAMAÑO";
+	char * numero_en_string = string_itoa(0);
+	char * key2 = "BLOCKS";
+	char * bloques = "[0]";
+	char * key3 = "ESTADO";
+	char * estado = "COMMITED";
+	
+	config_set_value(initial_file_tag_arch_metadata, key1, numero_en_string );
+	config_set_value(initial_file_tag_arch_metadata, key2, bloques);
+	config_set_value(initial_file_tag_arch_metadata, key3, estado );
+
+	config_save(initial_file_tag_arch_metadata);
+	
 	log_info(storage_log, "archivo de metadata creado");
 }
-
 
 
 void crear_initial_file_tag()
@@ -209,6 +259,7 @@ void crear_initial_file()
 
 	verificar_dir(files_path);
 }
+
 
 void crear_directorio_files()
 {
@@ -363,13 +414,13 @@ void *hilo_server()
 
 	while (true)
 	{
-		int fd_cliente_conectado = esperar_cliente(fd_server, storage_log, "Storage");
+		int fd_cliente_conectado = esperar_cliente(fd_server, storage_log, "Worker");
 
 		// Reservar memoria para el fd
 		int *fd_ptr = malloc(sizeof(int));
 		*fd_ptr = fd_cliente_conectado;
 
-		free(fd_cliente_conectado);
+	//	free(fd_cliente_conectado);
 
 		pthread_t thread_id_server;
 		pthread_create(&thread_id_server, NULL, atender_peticiones, fd_ptr);
@@ -379,7 +430,7 @@ void *hilo_server()
 	return NULL;
 }
 
-void *atender_peticiones(void *fd_cliente_conectado)
+void * atender_peticiones(void *fd_cliente_conectado)
 {
 	log_info(storage_log, "HILO DE ATENCION DE PETICIONES");
 
@@ -391,6 +442,8 @@ void *atender_peticiones(void *fd_cliente_conectado)
 	{
 		op_code cod_op = recibir_operacion(fd_cliente);
 
+		struct MyStructureMessage* msj_recibido = recibir_struct(fd_cliente);
+
 		switch (cod_op)
 		{
 
@@ -398,38 +451,197 @@ void *atender_peticiones(void *fd_cliente_conectado)
 			log_info(storage_log, "NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
 			break;
 		case PAQUETE:
-			log_info(storage_log, "LLEGO UN PAQUETE");
-			struct MyStructureMessage *msg_recibido = recibir_struct(fd_cliente);
+/*harcodeo para pruebas inicio*/
+//				msj_recibido ->message_code = COD_2;
+//				msj_recibido ->INFOWorkerStorage.instruccion = CREATE;
+/*harcodeo para pruebas fin*/
 
-			log_info(storage_log,
 
-					 "%d\n%d\n%d\n%d\n%s\n",
-					 msg_recibido->message_code,
-					 msg_recibido->modulo_name,
-					 msg_recibido->request,
-					 msg_recibido->response,
-					 msg_recibido->text);
+				switch (msj_recibido->message_code)
+				{
+				case COD_1:
+				if((msj_recibido->request)== HANDSHAKE)
+					{
+					log_info(storage_log, "LLEGO UN PAQUETE DE HANDSHAKE");
 
-			struct MyStructureMessage *msg;
+					// log_info(storage_log,
+					// 	"%d\n%d\n%d\n%d\n%s\n",
+					// 	msj_recibido->message_code,
+					// 	msj_recibido->modulo_name,
+					// 	msj_recibido->request,
+					// 	msj_recibido->response,
+					// 	msj_recibido->text);
 
-			msg->modulo_name = STORAGE;
-			msg->request = RTA_STORAGE;
-			msg->response = OK;
-			msg->text = "Respuesta";
+					free(msj_recibido);
 
-			enviar_struct(msg, fd_cliente);
-			log_info(storage_log, "## Respuesta generica a worker");
+					struct MyStructureMessage* msg = crear_mensaje();
 
-			break;
-		}
-	}
-	return NULL;
+					msg->message_code = COD_1;
+					msg->modulo_name = STORAGE;   
+					msg->request = HANDSHAKE;
+					msg->response = OK;
+					msg->text = "SOY UN STORAGE";
+					msg->INFOWorkerStorage.tamanio = atoi(BLOCK_SIZE);
+
+
+					enviar_struct(msg, fd_cliente);
+
+					free(msg);
+
+					log_info(storage_log, "## Respuesta del handshake al worker");
+					}
+
+				case COD_2:
+					switch (msj_recibido->INFOWorkerStorage.instruccion)
+					{
+						case CREATE:
+						log_info(storage_log, "SE RECIBE CREATE");
+						//create(nombre_file, tag);
+						create("ES_UNA", "PRUEBA");
+						log_info(storage_log, "CREATE FINALIZADO");
+						
+
+						break;
+						case TRUNCATE:
+						log_info(storage_log, "SE RECIBE TRUNCATE");
+						//truncate(nombre_file, tag, tamanio);
+						break;
+
+						case WRITE:
+						log_info(storage_log, "SE RECIBE WRITE");
+						//write(nombre_file, tag, direccion_base, contenido);
+						break;
+
+						case READ:
+						log_info(storage_log, "SE RECIBE READ");
+						//read(nombre_file, tag, direccion_base, tamanio);
+						break;
+
+						case TAG:
+						log_info(storage_log, "SE RECIBE TAG");
+						//tag(nom_file_orig, nom_tag_orig, nom_file_dest, nom_tag_dest);
+						break;
+
+						case COMMIT:
+						log_info(storage_log, "SE RECIBE COMMIT");
+						//commit(nombre_file, tag);
+						break;
+
+						case FLUSH:
+						log_info(storage_log, "SE RECIBE FLUSH");
+						//flush(nombre_file, tag);
+						break;
+
+						case DELETE:
+						log_info(storage_log, "SE RECIBE DELETE");
+						//delete(nombre_file, tag);
+						break;
+					}
+			    }
+        }
+    }
+
 }
+/*
+Esta operación creará un nuevo File dentro del FS. Para ello recibirá el nombre del File y un Tag inicial para crearlo.
+Deberá crear el archivo de metadata en estado WORK_IN_PROGRESS y no asignarle ningún bloque.
+*/
+
+void create(char* file, char* tag)
+{
+	/*creacion de file*/
+	char *file_path = string_new();
+	string_append(&file_path, PUNTO_MONTAJE);
+	string_append(&file_path, "/files/");
+	string_append(&file_path, file);
+	string_append(&file_path, "/");
+
+	verificar_dir(file_path);
+
+	/*crecion de tag*/
+	char *tag_path = string_new();
+	string_append(&tag_path, PUNTO_MONTAJE);
+	string_append(&tag_path, "/files/");
+	string_append(&tag_path, file);
+	string_append(&tag_path, "/");
+	string_append(&tag_path, tag);
+	
+	verificar_dir(tag_path);
+
+	char *metadata = string_new();
+	string_append(&metadata, tag_path);
+	string_append(&metadata, "/");
+	string_append(&metadata, "metadata.config");
+
+	FILE *archivo_metadata = fopen(metadata, "wb");
+
+	t_config * arch_metadata = config_create(metadata);
+
+	/*config_set_value(t_config*, char *key, char *value);*/
+
+	char * key1 = "TAMAÑO";
+	char * numero_en_string = string_itoa(0);
+	char * key2 = "BLOCKS";
+	char * bloques = "[0]";
+	char * key3 = "ESTADO";
+	char * estado = "WORK_IN_PROGRESS";
+	
+	config_set_value(arch_metadata, key1, numero_en_string );
+	config_set_value(arch_metadata, key2, bloques);
+	config_set_value(arch_metadata, key3, estado );
+
+	config_save(arch_metadata);
+	
+	log_info(storage_log, "archivo de metadata creado");
+}
+/*TRUNCATE 
+Formato: TRUNCATE <NOMBRE_FILE>:<TAG> <TAMAÑO>
+La instrucción TRUNCATE solicitará al módulo Storage la modificación del tamaño del File y Tag indicados, 
+asignando el tamaño recibido por parámetro (deberá ser múltiplo del tamaño de bloque).
+
+*/
+
+// truncate(nombre_file, tag, tamanio);
+// {
+// 	int block_size = atoi(BLOCK_SIZE)
+// 	if((tamanio % block_size) == 0)
+// 	{
+//       int cant_bloques_nueva = (tamanio/block_size);
+
+// 	  if (cant_bloques_nueva)
+
+// 	}
+// }
+
+// es_multiplo_de_tamanio_bloque(un_num){
+// 	;
+// 	return (un_num % block_size == 0)
+// }
+
+
+//truncate_file_tag(nombre_file, tag, tamanio);
+
+//write(nombre_file, tag, direccion_base, contenido);
+
+//read(nombre_file, tag, direccion_base, tamanio);
+
+//tag(nom_file_orig, nom_tag_orig, nom_file_dest, nom_tag_dest);
+
+//commit(nombre_file, tag);
+
+//flush(nombre_file, tag);
+
+//delete(nombre_file, tag);
+
+
 
 void iniciar_config()
 {
 
 	t_config *storage_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/storage/configs/storage1.cfg", archivo_config));
+
+	//t_config *storage_config = config_create(archivo_config);
+
 
 	if (storage_config == NULL)
 	{
@@ -490,6 +702,5 @@ void iniciar_superbloque()
 
 	log_info(storage_log, "el valor de FS_SIZE es:%s", FS_SIZE);
 	log_info(storage_log, "el valor de BLOCK_SIZE es:%s", BLOCK_SIZE);
-
 	log_info(storage_log, "Achivo superbloque iniciado");
 }
