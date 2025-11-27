@@ -15,7 +15,7 @@ extern bool interrumpido; //Para saber si master me interrumpe la query porque m
 extern bool desalojado; //Para tener en cuenta antes de ejecutar instruccion
 extern bool ejecutando; //Solamente puedo ejecutar una Query por worker
 //----Usados para loguear
-extern char* loguearNombreQuery; //Usado por comodidad para los logs
+extern char* loguearIDQuery; //Usado por comodidad para los logs
 extern char* fileVictima; 
 extern char* tagVictima; //Necesario guardarlos para loguear
 extern int pagVictima;
@@ -75,10 +75,22 @@ typedef struct {
 extern memoriaInterna* MEMORIA;
 
 
-//FUNCIONES DE MEMORIA INTERNA Y PAGINACION (usadas por worker.c)
+//FUNCIONES DE MEMORIA INTERNA Y PAGINACION (usadas por worker.c o definidas x comp error)
 void inicializarMemoriaInterna();
 void finalizarMemoriaInterna();
 pagina* obtenerPagina(char* file, char* tag, int numeropagina);
 void flushearPagina(pagina* pagina, file_en_memoria* archivo); //Para aplicar el algoritmo reemplazo
+void* pageFault (char* file, char* tag, int numeropagina);
+
+// --- FUNCIONES DE EJECUCIÓN DE INSTRUCCIONES ---
+void ejecutarCREATE(struct MyStructureMessage* msg);
+void ejecutarTRUNCATE(struct MyStructureMessage* msg);
+void ejecutarWRITE(struct MyStructureMessage* msg);
+void ejecutarREAD(struct MyStructureMessage* msg);
+void ejecutarTAG(struct MyStructureMessage* msg);
+void ejecutarCOMMIT(struct MyStructureMessage* msg);
+void ejecutarFLUSH(struct MyStructureMessage* msg);
+void ejecutarDELETE(struct MyStructureMessage* msg);
+void ejecutarEND(void);
 
 #endif

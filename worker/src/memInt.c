@@ -5,13 +5,9 @@ sem_t semaforo_memoria;
 //Capaz conviene o armar una lista con cada file:tag para saber cantidad de paginas o directamente agregarlo al struct
 
 void inicializarMemoriaInterna (){
-    memoriaInterna* MEMORIA;
     sem_init(&semaforo_memoria, 0, 1);
     MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl
     MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
-
-    //Cuando crea la conexión con storage recibe el tamaño de página.
-    //MEMORIA->tamanioPagina = *info*
 
     MEMORIA->clockParaFile = 0;
     MEMORIA->clockParaPagina = 0;
@@ -97,7 +93,7 @@ int buscar00(){
         // Limpio la página
         paginaAuxiliar->presente = false;
         MEMORIA->bitmap[marcoLiberado] = 0;
-        log_info(worker_log, "Query <%s>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearNombreQuery, marcoLiberado, fileVictima, tagVictima);
+        log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, marcoLiberado, fileVictima, tagVictima);
         return marcoLiberado;
     }
     return marcoLiberado;
@@ -157,7 +153,7 @@ int buscar01(){
         // Limpio la página
         paginaAuxiliar->presente = false;
         MEMORIA->bitmap[marcoLiberado] = 0;
-        log_info(worker_log, "Query <%s>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearNombreQuery, marcoLiberado, fileVictima, tagVictima);
+        log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, marcoLiberado, fileVictima, tagVictima);
         return marcoLiberado;
     }
 
@@ -166,12 +162,11 @@ int buscar01(){
 }
 
 
-int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO es extern
+int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO es extern. Si retorna -1 algo esta mal
 
-    int marcoLiberado = -1; //Es el que se va a retornar despues de que se aplica el algoritmo, si queda en -1 algo salio mal
+    int marcoLiberado = -1; //Es el que se va a retornar despues de que se aplica el algoritmo. Retorna -1 => mal
     file_en_memoria* archivoAuxiliar = NULL; //Para guardar el archivo q contiene la pag que va a ser reemplazada 
     pagina* paginaAuxiliar = NULL; //Para guardar la pagina que va a ser reemplazada (Por ser la mas vieja o la que tiene modificado=false)
-    int indiceAuxiliar = 0;
 
     //-------------------------LRU---------------------------------------------
     if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "LRU")){ //Se aplica LRU
@@ -190,7 +185,6 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
                     marcoLiberado = pag->marco;
                     paginaAuxiliar = pag;
                     archivoAuxiliar = archivo;
-                    indiceAuxiliar = j;
                     fileVictima = archivo->file;
                     tagVictima = archivo->tag;
                     pagVictima = pag->numPagina;
@@ -204,7 +198,7 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
                 flushearPagina(paginaAuxiliar, archivoAuxiliar);
             }
             MEMORIA->bitmap[paginaAuxiliar->marco] = 0;
-            log_info(worker_log, "Query <%s>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearNombreQuery, paginaAuxiliar->marco, fileVictima, tagVictima);
+            log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, paginaAuxiliar->marco, fileVictima, tagVictima);
             paginaAuxiliar->presente = false;
         }
         //cuando termina retorna el marco libre
@@ -228,6 +222,8 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
         }
         
     }
+
+    return marcoLiberado;
 }
 
 
@@ -272,7 +268,7 @@ pagina* obtenerPagina(char* file, char* tag, int numeropagina){ //FUNCION CLAVE.
     if (pag && pag->presente) return pag; 
 
     //Si no existe la pagina o no está presente PAGE FAULT
-    log_info(worker_log, "Query <%s>: - Memoria Miss - File: <%s> - Tag: <%s> - Pagina: <%d>", loguearNombreQuery, file, tag, numeropagina);
+    log_info(worker_log, "Query <%d>: - Memoria Miss - File: <%s> - Tag: <%s> - Pagina: <%d>", loguearIDQuery, file, tag, numeropagina);
     pageFault(file, tag, numeropagina);
     
     //Después del page fault, la página tiene que estar en memoria asi q la buscamos de vuelta
@@ -303,13 +299,14 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //Aplicado el algoritmo de sustitucion el frame que quedó libre se agrega a la memoria (queda ocupado ese frame) y puedo meter la info q me pasa el storage en ese marco
     //Primero le mando msj diciendole q necesito la pagina numero tanto del file tag
     struct MyStructureMessage* msg = crear_mensaje();
-    msg.message_code = COD_2; //Voy a usar COD_2 para decirle que necesito una pagina
-    msg.query_name = file;
-    msg.INFOWorkerStorage.tag = tag;
+    msg->message_code = COD_2; //Voy a usar COD_2 para decirle que necesito una pagina
+    msg->query_id = loguearIDQuery;
+    msg->query_name = file;
+    msg->INFOWorkerStorage.tag = tag;
     msg->INFOWorkerStorage.direccion = numeropagina;
 
     enviar_struct(msg, fd_storage);
-    recibir_struct(msg, fd_storage);
+    msg = recibir_struct(fd_storage);
 
     //Ya recibi un struct con la pagina que necesitaba y su contenido, tengo que meter el contenido en el malloc de memoria y asociar la pagina al file
     memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), msg->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
@@ -332,11 +329,11 @@ void* pageFault (char* file, char* tag, int numeropagina){
         }
     }
 
-    log_info(worker_log, "Query <%s>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearNombreQuery, file, tag, numeropagina, marcolibre);
+    log_info(worker_log, "Query <%d>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearIDQuery, file, tag, numeropagina, marcolibre);
 
     list_add(archivo->paginas, pag); //Le agrego al file la pagina que acabo de traer de storage
-    if(seAplicoReemplazo == false)log_info(worker_log, "Query <%s>: Se asigna el Marco: <%d> a la Página: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearNombreQuery, marcolibre, pag->numPagina, archivo->file, archivo->tag);
-    if(seAplicoReemplazo == true) log_info(worker_log, "## Query <%s>: Se reemplaza la página <%s:%s>/<%d> por la <%s:%s><%d>",loguearNombreQuery, fileVictima,tagVictima,pagVictima, archivo->file, archivo->tag, pag->numPagina);
+    if(seAplicoReemplazo == false)log_info(worker_log, "Query <%d>: Se asigna el Marco: <%d> a la Página: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, marcolibre, pag->numPagina, archivo->file, archivo->tag);
+    if(seAplicoReemplazo == true) log_info(worker_log, "## Query <%d>: Se reemplaza la página <%s:%s>/<%d> por la <%s:%s><%d>",loguearIDQuery, fileVictima,tagVictima,pagVictima, archivo->file, archivo->tag, pag->numPagina);
     //Una vez meti en el marco la pagina q me paso storage vuelvo a ocupar en el bitmap
     MEMORIA->bitmap[marcolibre] = 1;
 
@@ -344,7 +341,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     
     sem_post(&semaforo_memoria);
 
-    return;
+    return NULL;
 }
 
 
