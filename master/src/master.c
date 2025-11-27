@@ -20,6 +20,7 @@ int id_global_counter_workers = 9000; // especulamos en que no van a correr 9000
 
 sem_t sem_query_ready;   // cuántas queries hay en ready
 sem_t sem_worker_libre;  // cuántos workers libres hay
+sem_t sem_worker_libre_desalojado; // signal solo para desalojo
 pthread_mutex_t mutex_ready;
 pthread_mutex_t mutex_workers;
 pthread_mutex_t mutex_exec;
@@ -82,21 +83,21 @@ while (true)
 				case HANDSHAKE:
 
 
-						log_info(master_log,"LLEGO UN PAQUETE");
+						// log_info(master_log,"LLEGO UN PAQUETE");
 						
 		
-						log_info(master_log, 
-					
-						"%d\n%d\n%d\n%d\n%s\n%s\n%d\n", 
-						msj_recibido->message_code,
-						msj_recibido->modulo_name,
-						msj_recibido->request,
-						msj_recibido->response,
-						msj_recibido->text,
-						msj_recibido->query_name,
-						msj_recibido->query_prioridad
-						);
-		
+                            // log_info(master_log, 
+                        
+                            // "%d\n%d\n%d\n%d\n%s\n%s\n%d\n", 
+                            // msj_recibido->message_code,
+                            // msj_recibido->modulo_name,
+                            // msj_recibido->request,
+                            // msj_recibido->response,
+                            // msj_recibido->text,
+                            // msj_recibido->query_name,
+                            // msj_recibido->query_prioridad
+                            // );
+            
 
 						conexion_t* nueva = malloc(sizeof(conexion_t));
 						nueva->id =  msj_recibido->modulo_name == QUERY ? string_itoa(id_global_counter) : string_itoa(id_global_counter_workers);
@@ -242,10 +243,10 @@ void planificar_prioridades() {
         // Buscamos un worker libre
         pthread_mutex_lock(&mutex_workers);
         worker* worker_element = list_find(lista_workers, _esta_libre);
-        
+        pthread_mutex_unlock(&mutex_workers);
 
         if (worker_element != NULL) {
-			
+			sem_wait(&sem_worker_libre);
             //  Hay un worker libre → la ejecutamos directamente
             asignar_a_worker_libre(worker_element,q_ready_elem);
 			// asignar_a_worker(q_ready_elem);
@@ -258,7 +259,7 @@ void planificar_prioridades() {
 
 			worker_element->libre = false;
 			worker_element->query_asignada = q_ready_elem->id;
-			pthread_mutex_unlock(&mutex_workers);
+			
 
         } else {
             // ❌ No hay workers libres → evaluar desalojo
@@ -294,7 +295,7 @@ void planificar_prioridades() {
                 // Ejemplo:
                 desalojar_worker(q_exec_menor->worker_fd);
 
-                sem_wait(&sem_worker_libre);
+                sem_wait(&sem_worker_libre_desalojado);
 
                 pthread_mutex_lock(&mutex_workers);
                     // Buscar el worker asociado a su fd
@@ -578,7 +579,10 @@ void* hilo_response_worker(void* arg){
 				case INTERRUPT:
 				// recuperamos el PC, el ID de QUERY , la sacamos de la Q de exec y la movemos a Ready
 				// hacer post a sem ready, marcar worker como libre.
-                    update_by_interrupt(w->query_asignada, msj_recibido->text );
+                    update_by_interrupt(w->query_asignada, msj_recibido->query_pc );
+                    sem_post(&sem_worker_libre_desalojado);
+                    return;
+
 				break;
 
 				
@@ -841,7 +845,7 @@ void update_by_end(int id_query , int pc_update){
     }
 }
 
-void update_by_interrupt (int id_query , int pc){
+void update_by_interrupt (int id_query , int pc_update){
 
      pthread_mutex_lock(&mutex_exec);
     query* q_found = NULL;
@@ -864,7 +868,7 @@ void update_by_interrupt (int id_query , int pc){
     }
 
     // Actualizamos su PC y estado
-    q_found->pc = pc;
+    q_found->pc = pc_update;
     q_found->estado = STATE_READY;
 
     // Liberar el worker correspondiente
@@ -885,8 +889,8 @@ void update_by_interrupt (int id_query , int pc){
     queue_push(q_ready, q_found);
     pthread_mutex_unlock(&mutex_ready);
 
-    log_info(master_log, "Query ID=%d desalojada, movida a READY (PC=%d).", id_query, pc);
-
+    log_info(master_log, "Query ID=%d desalojada, movida a READY (PC=%d).", id_query, pc_update);
+    log_status_queues() ;
 
 }
 
@@ -1045,9 +1049,8 @@ void update_by_disconnect_query(int id_query) {
 
                 struct MyStructureMessage* msg = crear_mensaje();
 
-                msg->message_code = COD_1;
                 msg->modulo_name = MASTER;
-                msg->request = INTERRUPT;
+                msg->request = INTERRUPT_DISCONNECT_QUERY;
                 msg->response = OK;
                 msg->text = "DESCONEXION DE QUERY";
                 enviar_struct(msg,w->fd);
