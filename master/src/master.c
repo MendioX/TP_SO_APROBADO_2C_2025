@@ -25,6 +25,8 @@ pthread_mutex_t mutex_workers;
 pthread_mutex_t mutex_exec;
 pthread_mutex_t mutex_exit;
 pthread_mutex_t mutex_conexiones;
+pthread_mutex_t mutex_plani_desalojo;
+
 
 void iniciar_config(){
 
@@ -225,14 +227,17 @@ void planificar_prioridades() {
     while (true) {
         // Espera hasta que haya al menos una query lista
         sem_wait(&sem_query_ready);
-
+        pthread_mutex_lock(&mutex_plani_desalojo);
         // Tomamos la query de mayor prioridad en READY
         pthread_mutex_lock(&mutex_ready);
         query* q_ready_elem = obtener_query_mayor_prioridad(q_ready);
         pthread_mutex_unlock(&mutex_ready);
 
-        if (!q_ready_elem)
+        if (!q_ready_elem){
+            pthread_mutex_unlock(&mutex_plani_desalojo);
             continue; // por si no se recupero nada, no deberia pasar
+
+        }
 
         // Buscamos un worker libre
         pthread_mutex_lock(&mutex_workers);
@@ -287,16 +292,41 @@ void planificar_prioridades() {
                 // Acá deberías notificar al worker desalojado (por socket)
                 // y reasignar el worker al nuevo proceso.
                 // Ejemplo:
-                // reenviar_query_a_worker(q_ready_elem, q_exec_menor->worker_fd);
+                desalojar_worker(q_exec_menor->worker_fd);
+
+                sem_wait(&sem_worker_libre);
+
+                pthread_mutex_lock(&mutex_workers);
+                    // Buscar el worker asociado a su fd
+
+                     worker* w_encontrado = NULL;
+                    for (int i = 0; i < list_size(lista_workers); i++) {
+                        worker* w = list_get(lista_workers, i);
+
+                        if (w->fd == q_exec_menor->worker_fd) {
+                            w_encontrado = w;
+                            break;
+                        }
+                    }
+                
+                pthread_mutex_unlock(&mutex_workers);
+
+                w_encontrado->libre == true ? 
+                enviar_query_a_worker(w_encontrado, q_ready_elem) : log_info(master_log,"SE INTENTO EJECUTAR enviar_query_a_worker y el WORKER NO ESTABA LIBRE");
+                
+                
+                        
 
             } else {
                 // 🚫 No tiene más prioridad → vuelve a READY
                 pthread_mutex_lock(&mutex_ready);
                 queue_push(q_ready, q_ready_elem);
                 pthread_mutex_unlock(&mutex_ready);
-				sem_post(&sem_query_ready);
+				
             }
         }
+    pthread_mutex_unlock(&mutex_plani_desalojo);
+
     }
 }
 
@@ -474,13 +504,14 @@ void update_master_structs(int query_id, int fd_worker){
 
 void* hilo_aging() {
     while (1) {
-        sleep(TIEMPO_AGING);  // o usleep(TIEMPO_AGING * 1000) si es en ms
+        usleep(TIEMPO_AGING * 1000) // o usleep(TIEMPO_AGING * 1000) si es en ms
         aumentar_prioridades();
     }
     return NULL;
 }
 
 void aumentar_prioridades(){
+    pthread_mutex_lock(&mutex_plani_desalojo);
 	 pthread_mutex_lock(&mutex_ready);
 
     t_list* lista_ready = q_ready->elements; // referencia, no copia
@@ -492,7 +523,10 @@ void aumentar_prioridades(){
     }
 
     pthread_mutex_unlock(&mutex_ready);
+    pthread_mutex_unlock(&mutex_plani_desalojo);
+    sem_post(&sem_query_ready);
     log_info(master_log, "Se aplicó aging a las queries en READY");
+    log_status_queues();
 }
 
 void* hilo_response_worker(void* arg){
@@ -1065,7 +1099,7 @@ void log_status_queues() {
     for (int i = 0; i < list_size(q_ready->elements); i++) {
         query* q = list_get(q_ready->elements, i);
         char temp[32];
-        sprintf(temp, "ID:%d ", q->id);
+        sprintf(temp, "( ID:%d - PRIO:%d )", q->id, q->prioridad);
         strcat(buffer_ready, temp);
         if (i < list_size(q_ready->elements) - 1) strcat(buffer_ready, ", ");
     }
@@ -1076,7 +1110,7 @@ void log_status_queues() {
     for (int i = 0; i < list_size(q_exec->elements); i++) {
         query* q = list_get(q_exec->elements, i);
         char temp[32];
-        sprintf(temp, "ID:%d ", q->id);
+        sprintf(temp, "( ID:%d - PRIO:%d )", q->id, q->prioridad);
         strcat(buffer_exec, temp);
         if (i < list_size(q_exec->elements) - 1) strcat(buffer_exec, ", ");
     }
@@ -1087,7 +1121,7 @@ void log_status_queues() {
     for (int i = 0; i < list_size(q_exit->elements); i++) {
         query* q = list_get(q_exit->elements, i);
         char temp[32];
-        sprintf(temp, "ID:%d ", q->id);
+        sprintf(temp, "( ID:%d - PRIO:%d )", q->id, q->prioridad);
         strcat(buffer_exit, temp);
         if (i < list_size(q_exit->elements) - 1) strcat(buffer_exit, ", ");
     }
@@ -1101,4 +1135,19 @@ void log_status_queues() {
     pthread_mutex_unlock(&mutex_exit);
     pthread_mutex_unlock(&mutex_exec);
     pthread_mutex_unlock(&mutex_ready);
+}
+
+
+void desalojar_worker(int fd_worker){
+
+
+    	struct MyStructureMessage* msg = crear_mensaje();
+		msg->message_code = COD_1;
+		msg->modulo_name = MASTER;
+		msg->request = INTERRUPT;
+		msg->response = OK;
+		msg->text = "Interrupcion de ejecucion de Query";
+		enviar_struct(msg,fd_worker);
+        
+
 }

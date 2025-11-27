@@ -103,7 +103,7 @@ void update_by_data_read (int id_query,  char* data);
 
 void aumentar_prioridades();
 
-worker desalojar_worker();
+void desalojar_worker(int fd_worker);
 
 query* obtener_query_mayor_prioridad(t_queue* q_ready); 
 
