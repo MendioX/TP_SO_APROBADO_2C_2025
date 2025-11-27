@@ -90,6 +90,13 @@ void * hilo_query(){
 					msg_recibido->text
 			);
 
+			if (msg_recibido->request == DATA_READ)
+			{
+				
+				log_info(query_log, "## Lectura realizada: File <File:%s>, contenido: <%s>", msg_recibido->INFOWorkerStorage.tag , msg_recibido->text);
+			}
+						
+
 			if (msg_recibido->request == END_QUERY)
 			{
 				
@@ -97,6 +104,17 @@ void * hilo_query(){
 				log_info(query_log, "## Query Finalizada - END");
 				return NULL;
 			}
+
+
+
+			if (msg_recibido->request == ERROR_WORKER)
+			{
+				
+				close(fd_sv_master);
+				log_info(query_log, "## Query Finalizada - DESCONEXION DE WORKER");
+				return NULL;
+			}
+		
 		
 			break;
 	

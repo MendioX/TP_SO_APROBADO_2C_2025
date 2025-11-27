@@ -82,6 +82,8 @@ typedef enum
     DATA_READ,
     RTA_STORAGE,
     INTERRUPT,
+    INTERRUPT_DISCONNECT_QUERY,
+    ERROR_WORKER,
     
     
 }REQUEST;
@@ -129,6 +131,8 @@ struct MyStructureMessage {
     RESPONSE response;
     int query_prioridad;
     int query_id;
+    int worker_id;
+    int query_pc;
     char * text;
     char * query_name;
     comunicacionWorkerStorage INFOWorkerStorage;

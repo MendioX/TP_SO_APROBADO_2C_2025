@@ -16,6 +16,8 @@ typedef struct {
 
 
 typedef struct {
+    int conexion_id;
+    int worker_id;
     int fd;        // file descriptor del socket del worker
     bool libre;    // indica si está libre o no
     int query_asignada; // solo para tracking
@@ -62,6 +64,7 @@ extern char* archivo_config;
 extern t_log* master_log ;
 extern int fd_sv_master;
 extern int id_global_counter;
+extern int id_global_counter_workers;
 
 void iniciar_config();
 
@@ -72,7 +75,7 @@ void * hilo_planificacion(); // hilo que se activa una vez que tenemos querys y 
 
 void * hilo_aging();
 
-void* hilo_response_worker(void* fd_worker_ptr);
+void* hilo_response_worker(void* arg);
 
 void* hilo_monitor_conexiones(void* _);
 
@@ -92,19 +95,20 @@ void update_by_disconnect_query(int id_query);
 
 void update_by_disconnect_worker(int id_query);
 
-void update_by_end(int id_query);
+void update_by_end(int id_query ,  int pc_update);
 
-void update_by_interrupt (int id_query , int pc);
+void update_by_interrupt (int id_query , int pc_update);
 
 void update_by_data_read (int id_query,  char* data);
 
 void aumentar_prioridades();
 
-worker desalojar_worker();
+void desalojar_worker(int fd_worker);
 
 query* obtener_query_mayor_prioridad(t_queue* q_ready); 
 
 query* obtener_query_menor_prioridad(t_queue* q_exec); 
 bool _esta_libre(void* elem);
 
+void log_status_queues(); 
 #endif
