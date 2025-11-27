@@ -68,7 +68,7 @@ void *worker_main() {
         case PAQUETE:
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-            int programCounter = recibido->pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
+            int programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
 
             if (recibido->modulo_name == MASTER)
             {
