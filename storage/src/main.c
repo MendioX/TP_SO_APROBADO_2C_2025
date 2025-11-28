@@ -48,18 +48,17 @@ int main(int argc, char *argv[])
 	crear_punto_de_montaje();
 	/*storage.c*/
 
-	log_info(storage_log, "va a crear iniciar el superbloque");
 	iniciar_superbloque();
 
 	/*necesita crear archivos y estructuras?*/
 	if (FRESH_START)
 	{
-		log_info(storage_log, "entra en el verdadero del fresh");
+		log_info(storage_log, "FRESH_START = TRUE");
 		inicializar_fz_nuevo();
 	}
 	else
 	{
-		log_info(storage_log, "entra en el falso del fresh");
+		log_info(storage_log, "FRESH_START = FALSE");
 	}
 	
 	int i;
@@ -90,12 +89,11 @@ int main(int argc, char *argv[])
 
 void inicializar_fz_nuevo()
 {
-	log_info(storage_log, "Inicializando file system nuevo");
-
-	eliminar_bitmap_anterior();
-	eliminar_blocks_hash_index_anterior();
 	eliminar_physical_blocks_anterior();
 	eliminar_files_anterior();
+	eliminar_bitmap_anterior();
+	eliminar_blocks_hash_index_anterior();
+	
 
 	/*Crea estructuras*/
 	crear_bitmap();
@@ -328,7 +326,6 @@ void crear_bitmap()
 
 void eliminar_files_anterior()
 {
-	log_info(storage_log, "Eliminando carpeta files anterior");
 
 	char *files_anterior = string_new();
 	string_append(&files_anterior, PUNTO_MONTAJE);
@@ -339,19 +336,35 @@ void eliminar_files_anterior()
 
 void eliminar_physical_blocks_anterior()
 {
-	log_info(storage_log, "Eliminando carpeta physical_blocks anterior");
 
 	char *physical_blocks_anterior = string_new();
 	string_append(&physical_blocks_anterior, PUNTO_MONTAJE);
 	string_append(&physical_blocks_anterior, "/physical_blocks");
 
+	//eliminar_archivos_de_carpeta();
+
 	eliminar_carpeta(physical_blocks_anterior);
 }
 
+// void eliminar_archivos_carpeta(una_carpeta)
+// {
+// 	if(strcmp(una_carpeta, "fil", 3)){
+
+// 	}
+// 	else{
+
+// 	}
+
+// 	char *blocks_hash_index_anterior = string_new();
+// 	string_append(&blocks_hash_index_anterior, PUNTO_MONTAJE);
+// 	string_append(&blocks_hash_index_anterior, "/blocks_hash_index.config");
+
+// 	eliminar_archivo(blocks_hash_index_anterior);
+// }
+
+
 void eliminar_blocks_hash_index_anterior()
 {
-	log_info(storage_log, "Eliminando archivo de block hash index anterior");
-
 	char *blocks_hash_index_anterior = string_new();
 	string_append(&blocks_hash_index_anterior, PUNTO_MONTAJE);
 	string_append(&blocks_hash_index_anterior, "/blocks_hash_index.config");
@@ -361,8 +374,6 @@ void eliminar_blocks_hash_index_anterior()
 
 void eliminar_bitmap_anterior()
 {
-	log_info(storage_log, "Eliminando archivo de bitmap anterior");
-
 	char *bitmap_anterior = string_new();
 	string_append(&bitmap_anterior, PUNTO_MONTAJE);
 	string_append(&bitmap_anterior, "/bitmap.bin");
@@ -374,8 +385,6 @@ void eliminar_archivo(char *path)
 {
 	if (!existe_dir(path))
 	{
-		log_info(storage_log, "archivo %s encontrado, eliminando\n", path);
-
 		if (remove(path) == 0)
 		{
 			log_info(storage_log, "archivo %s fue eliminado correctamente\n", path);
@@ -391,7 +400,6 @@ void eliminar_carpeta(char *path)
 {
 	if (existe_dir(path))
 	{
-		log_info(storage_log, "carpeta %s encontrada, eliminando\n", path);
 
 		if (rmdir(path) == 0)
 		{
@@ -656,14 +664,11 @@ void iniciar_config()
 	PUNTO_MONTAJE = config_get_string_value(storage_config, "PUNTO_MONTAJE");
 	LOG_LEVEL = config_get_string_value(storage_config, "LOG_LEVEL");
 
-	log_info(storage_log, "el valor de PUERTO_ESUCHA es:%s", PUERTO_ESCUCHA);
-
-	printf("archivo de config levantado\n");
+	log_info(storage_log,"archivo de config creado correctamente");
 }
 
 void crear_punto_de_montaje()
 {
-	log_info(storage_log, "Creando punto de montaje si no se encuentra");
 	verificar_dir(PUNTO_MONTAJE);
 }
 
@@ -695,12 +700,9 @@ void iniciar_superbloque()
 
 	superbloque = config_create(superbloque_path);
 
-	log_info(storage_log, "va a buscar los valores al archivo de super bloque");
-
 	FS_SIZE = config_get_string_value(superbloque, "FS_SIZE");
 	BLOCK_SIZE = config_get_string_value(superbloque, "BLOCK_SIZE");
 
-	log_info(storage_log, "el valor de FS_SIZE es:%s", FS_SIZE);
-	log_info(storage_log, "el valor de BLOCK_SIZE es:%s", BLOCK_SIZE);
 	log_info(storage_log, "Achivo superbloque iniciado");
+	log_info(storage_log, "FS_SIZE:%s, BLOCK_SIZE:%s", FS_SIZE,BLOCK_SIZE);
 }
