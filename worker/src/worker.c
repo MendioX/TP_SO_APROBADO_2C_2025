@@ -68,18 +68,19 @@ void *worker_main() {
         case PAQUETE:
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
 
-            sleep(5);
-            struct MyStructureMessage* msg_mock = crear_mensaje();
-            msg_mock->request = END_QUERY;
-            enviar_struct(msg_mock,fd_master);
-            break;
 
             int programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
 
             if (recibido->modulo_name == MASTER)
             {
                 if(recibido->request == INIT_QUERY){
+                    
                     log_info(worker_log,"QUERY RECIBIDA: %s", recibido->query_name);  
+                    sleep(5);
+                    struct MyStructureMessage* msg_mock = crear_mensaje();
+                    msg_mock->request = END_QUERY;
+                    enviar_struct(msg_mock,fd_master);
+                    break;
 
                     if(ejecutando == false){
                         loguearIDQuery = recibido->query_id;
@@ -91,12 +92,12 @@ void *worker_main() {
                     }
                 }
 
-                if(recibido->request == END_QUERY) interrumpido = true;
+                if(recibido->request == INTERRUPT) interrumpido = true;
 
             }
         
             
-
+        break;
 
 
 
