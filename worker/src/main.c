@@ -36,7 +36,7 @@ int main(int argc, char* argv[]) {
     iniciar_config();
 
     fd_master = crear_conexion(IP_MASTER , PUERTO_MASTER);
-    fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
+    // fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
 
 
     struct MyStructureMessage* msg = crear_mensaje();
@@ -46,20 +46,20 @@ int main(int argc, char* argv[]) {
     msg->request = HANDSHAKE;
     msg->response = OK;
     msg->text = "SOY UN WORKER";
-    msg->query_prioridad = id_worker;
+    msg->worker_id = id_worker;
 
     // request
     enviar_struct(msg,fd_master);
 
     //Cuando hacen handshake con storage debe recibir un tamaño de página que va a utilizar la memoria interna.
-    enviar_struct(msg,fd_storage);
+        // enviar_struct(msg,fd_storage);
 
-    int cod_op = recibir_operacion(fd_storage);
-    if (cod_op == PAQUETE)
-    {
-    struct MyStructureMessage* recibido =  recibir_struct(fd_storage);
-    MEMORIA->tamanioPagina = recibido->INFOWorkerStorage.tamanio;
-    }
+        // int cod_op = recibir_operacion(fd_storage);
+        // if (cod_op == PAQUETE)
+        // {
+        // struct MyStructureMessage* recibido =  recibir_struct(fd_storage);
+        // MEMORIA->tamanioPagina = recibido->INFOWorkerStorage.tamanio;
+        // }
     
 
 

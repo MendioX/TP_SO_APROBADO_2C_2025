@@ -51,7 +51,7 @@ void *worker_main() {
     ejecutando = false;
 
     log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK, inicializada memoria intera");
-    inicializarMemoriaInterna();
+    // inicializarMemoriaInterna();
 
     while (true)
     {
@@ -67,6 +67,12 @@ void *worker_main() {
             break;
         case PAQUETE:
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
+
+            sleep(5);
+            struct MyStructureMessage* msg_mock = crear_mensaje();
+            msg_mock->request = END_QUERY;
+            enviar_struct(msg_mock,fd_master);
+            break;
 
             int programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
 
