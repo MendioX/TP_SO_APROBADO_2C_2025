@@ -407,6 +407,7 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 		msg->text = "Dispatch de Query";
 		msg->query_name = strdup(q_element_exec->archivo_query); // aca va el path de la query
         msg->query_pc = q_element_exec->pc;
+        msg->query_id = q_element_exec->id;
 		enviar_struct(msg,worker_element->fd);
 
 		worker* worker_copy = malloc(sizeof(worker));
@@ -571,7 +572,7 @@ void* hilo_response_worker(void* arg){
 				case DATA_READ:
 					/* Codigo para DATA_READ, leer data y reenviarla al query_control correspondiente*/
 
-                    update_by_data_read(w->query_asignada , msj_recibido->text);
+                    update_by_data_read(w->query_asignada , msj_recibido->text,  msj_recibido->INFOWorkerStorage.tag);
                     log_info(master_log,"## Se envía un mensaje de lectura de la Query <%d> en el Worker <%d> al Query Control",w->query_asignada,w->worker_id);
 
 				break;
@@ -894,7 +895,7 @@ void update_by_interrupt (int id_query , int pc_update){
 
 }
 
-void update_by_data_read (int id_query , char* data){
+void update_by_data_read (int id_query , char* data , char*  tag){
 
     pthread_mutex_lock(&mutex_conexiones);
     conexion_t* conn = dictionary_get(conexiones, string_itoa(id_query));
@@ -910,6 +911,7 @@ void update_by_data_read (int id_query , char* data){
     msg->modulo_name = MASTER;
     msg->request = DATA_READ;
     msg->response = OK;
+    msg->INFOWorkerStorage.tag = tag;
     msg->text = strdup(data);
     msg->query_name = strdup("DATA_RESPONSE");
 

@@ -92,5 +92,6 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg);
 void ejecutarFLUSH(struct MyStructureMessage* msg);
 void ejecutarDELETE(struct MyStructureMessage* msg);
 void ejecutarEND(void);
+void* queryControl_mock(void* arg);
 
 #endif

@@ -99,7 +99,7 @@ void update_by_end(int id_query ,  int pc_update);
 
 void update_by_interrupt (int id_query , int pc_update);
 
-void update_by_data_read (int id_query,  char* data);
+void update_by_data_read (int id_query,  char* data ,  char* tag);
 
 void aumentar_prioridades();
 
