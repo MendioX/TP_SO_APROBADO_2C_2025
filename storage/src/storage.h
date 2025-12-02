@@ -78,5 +78,12 @@ void verificar_dir(char* path);
 bool existe_dir(const char* path);
 void* hilo_server();
 
+void iniciar_fz_existente();
+
+void inicializar_bitmap();
+
+void inicializar_blocks_hash_index();
+
+void rmdir_recursive(const char *path);
 
 #endif

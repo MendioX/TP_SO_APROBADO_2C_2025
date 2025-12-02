@@ -40,7 +40,10 @@ void iniciar_config(){
 	q_exec = queue_create();
 	q_exit = queue_create();
 
-	t_config* master_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
+	//t_config* master_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
+
+    t_config *master_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/master/configs/master1.cfg", archivo_config));
+
 	
 	if(master_config == NULL){
 		perror("Error al cargar el config");
