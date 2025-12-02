@@ -533,7 +533,54 @@ struct MyStructureMessage* copia = (struct MyStructureMessage*)arg;
                     ejecutando = true;
                     int pc = copia->query_pc; // en 0 normalemente
                     for (int i = 0; i < 15; i++)
-                    {  
+                    {   
+                        //------------------------------------AGREGADO PARA CHECKEAR SI LEE BIEN----------------------------
+                            char* pcString = string_itoa(pc);
+                            char* nuevoPath = string_duplicate(PATH_SCRIPTS);
+                            string_append(&nuevoPath, "/");
+                            string_append(&nuevoPath, nombreQuery);
+
+                            log_info(worker_log, "## Query <%d>: Se recibe la Query. El path de operaciones es: <%s>", loguearIDQuery, nuevoPath);
+
+                            lineaActual = 0; //Este si siempre empezaría en 0 cuando se ejecuta la query x primera vez, ejecuta instrucc solo si coincide con PC
+
+                            char buffer[256];
+
+                            FILE* f = fopen(nuevoPath, "r");
+                            printf("%s\n", nuevoPath);
+                            
+                            if (f == NULL) {
+                                perror("Error al abrir el archivo");
+                                free(nuevoPath);
+                                free(pcString);
+                                return NULL;
+                            }
+                            
+                            printf("Archivo abierto exitosamente!\n");
+                            fflush(stdout);
+
+                            struct MyStructureMessage* msg;
+
+                            while (fgets(buffer, sizeof(buffer), f)) {
+                                
+                                if(desalojado == true) return NULL;
+                                    
+                                msg = leerInstruccion(buffer);
+
+                                //Libero todo lo que tuve que duplicar en la funcion leer (son todos tipo char* (file, tag, contenido, filedestino, tagdestino) )
+                                if (msg->INFOWorkerStorage.instruccion != END){
+                                    free(msg->query_name); //file
+                                    free(msg->INFOWorkerStorage.tag); //tag
+                                    //Si libera algo que no se modifico tira error asi que solamente lo libero en estos casos
+                                    if(msg->INFOWorkerStorage.instruccion == WRITE) free(msg->INFOWorkerStorage.contenido); //contenido
+                                    if(msg->INFOWorkerStorage.instruccion == TAG){
+                                        free(msg->text); //filedestino
+                                        free(msg->INFOWorkerStorage.tagdestino); //tagdestino
+                                    }
+                                }
+                                free(msg);
+                            }
+                        //------------------------------------FIN CHECK-----------------------------------------------------
                         if (!interrumpido)// check de interrup con cada ciclo
                         {
                              sleep(1); // ejecuta ciclo
