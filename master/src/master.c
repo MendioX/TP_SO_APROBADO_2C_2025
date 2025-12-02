@@ -16,7 +16,7 @@ t_list* lista_workers;
 
 int id_global_counter = 0;
 int id_global_counter_workers = 9000; // especulamos en que no van a correr 9000 querys durante la vida del sistema :)
-
+int query_id_para_buscar; 
 
 sem_t sem_query_ready;   // cuántas queries hay en ready
 sem_t sem_worker_libre;  // cuántos workers libres hay
@@ -227,11 +227,12 @@ void planificar_prioridades() {
 
     while (true) {
         // Espera hasta que haya al menos una query lista
+
         sem_wait(&sem_query_ready);
         pthread_mutex_lock(&mutex_plani_desalojo);
         // Tomamos la query de mayor prioridad en READY
         pthread_mutex_lock(&mutex_ready);
-        query* q_ready_elem = obtener_query_mayor_prioridad(q_ready);
+        query* q_ready_elem = obtener_query_mayor_prioridad(q_ready); //retorna sin quitarla
         pthread_mutex_unlock(&mutex_ready);
 
         if (!q_ready_elem){
@@ -252,10 +253,10 @@ void planificar_prioridades() {
 			// asignar_a_worker(q_ready_elem);
 
             q_ready_elem->estado = STATE_EXEC;
-
-            pthread_mutex_lock(&mutex_exec);
-            queue_push(q_exec, q_ready_elem);
-            pthread_mutex_unlock(&mutex_exec);
+            mover_query_a_exec(q_ready_elem); // movemos de ready a exec
+                // pthread_mutex_lock(&mutex_exec);
+                // queue_push(q_exec, q_ready_elem);
+                // pthread_mutex_unlock(&mutex_exec);
 
 			worker_element->libre = false;
 			worker_element->query_asignada = q_ready_elem->id;
@@ -273,16 +274,16 @@ void planificar_prioridades() {
                          q_exec_menor->id, q_exec_menor->prioridad,
                          q_ready_elem->id, q_ready_elem->prioridad);
 
-                pthread_mutex_lock(&mutex_exec);
-                list_remove_element(q_exec->elements, q_exec_menor);
-                pthread_mutex_unlock(&mutex_exec);
+                // pthread_mutex_lock(&mutex_exec);
+                // list_remove_element(q_exec->elements, q_exec_menor);
+                // pthread_mutex_unlock(&mutex_exec);
 
                 // Marcamos la desalojada como READY
-                q_exec_menor->estado = STATE_READY;
+                // q_exec_menor->estado = STATE_READY;
 
-                pthread_mutex_lock(&mutex_ready);
-                queue_push(q_ready, q_exec_menor);
-                pthread_mutex_unlock(&mutex_ready);
+                // pthread_mutex_lock(&mutex_ready);
+                // queue_push(q_ready, q_exec_menor);
+                // pthread_mutex_unlock(&mutex_ready);
 
                 // Ejecutamos la nueva
                 q_ready_elem->estado = STATE_EXEC;
@@ -293,27 +294,38 @@ void planificar_prioridades() {
                 // Acá deberías notificar al worker desalojado (por socket)
                 // y reasignar el worker al nuevo proceso.
                 // Ejemplo:
-                desalojar_worker(worker_element->fd);
+                pthread_mutex_lock(&mutex_workers);
+                worker* worker_desalojo = find_worker_by_query(q_exec_menor->id);
+                pthread_mutex_unlock(&mutex_workers);
+                desalojar_worker(worker_desalojo->fd);
 
                 sem_wait(&sem_worker_libre_desalojado);
 
-                pthread_mutex_lock(&mutex_workers);
-                    // Buscar el worker asociado a su fd
+                // pthread_mutex_lock(&mutex_workers);
+                //     // Buscar el worker asociado a su fd
 
-                     worker* w_encontrado = NULL;
-                    for (int i = 0; i < list_size(lista_workers); i++) {
-                        worker* w = list_get(lista_workers, i);
+                //      worker* w_encontrado = NULL;
+                //     for (int i = 0; i < list_size(lista_workers); i++) {
+                //         worker* w = list_get(lista_workers, i);
 
-                        if (w->fd == worker_element->fd) {
-                            w_encontrado = w;
-                            break;
-                        }
-                    }
+                //         if (w->fd == worker_element->fd) {
+                //             w_encontrado = w;
+                //             break;
+                //         }
+                //     }
                 
-                pthread_mutex_unlock(&mutex_workers);
+                // 
+                if (worker_desalojo->libre == true)
+                {
+                    /* code */
+                    worker_desalojo->query_asignada = q_ready_elem->id;
+                     enviar_query_a_worker(worker_desalojo, q_ready_elem); 
+                }else{
 
-                w_encontrado->libre == true ? 
-                enviar_query_a_worker(w_encontrado, q_ready_elem) : log_info(master_log,"SE INTENTO EJECUTAR enviar_query_a_worker y el WORKER NO ESTABA LIBRE");
+                    log_info(master_log,"SE INTENTO EJECUTAR enviar_query_a_worker y el WORKER NO ESTABA LIBRE");
+                }
+                
+             
                 
                 
                         
@@ -517,18 +529,22 @@ void aumentar_prioridades(){
 	 pthread_mutex_lock(&mutex_ready);
 
     t_list* lista_ready = q_ready->elements; // referencia, no copia
+    if(list_size(lista_ready) > 0){           //hay al menos un elemento en la lista
     for (int i = 0; i < list_size(lista_ready); i++) {
         query* q = list_get(lista_ready, i);
-        if (q->prioridad > 0)
+        if (q->prioridad > 0){
             log_info(master_log,"##<QUERY_ID = %d> Cambio de prioridad: <PRIORIDAD_ANTERIOR = %d> - <PRIORIDAD_NUEVA = %d>",q->id,q->prioridad,(q->prioridad - 1));
             q->prioridad -= 1;
+             }
     }
-
+     log_info(master_log, "Se aplicó aging a las queries en READY");
+     sem_post(&sem_query_ready);
+    }
     pthread_mutex_unlock(&mutex_ready);
     pthread_mutex_unlock(&mutex_plani_desalojo);
-    sem_post(&sem_query_ready);
-    log_info(master_log, "Se aplicó aging a las queries en READY");
-    log_status_queues();
+    
+   
+    // log_status_queues();
 }
 
 void* hilo_response_worker(void* arg){
@@ -623,7 +639,8 @@ query* obtener_query_mayor_prioridad(t_queue* q_ready) {
         }
     }
 
-    return list_remove(lista, mejor_idx);  // la quita de ready
+    // return list_remove(lista, mejor_idx);  // la quita de ready
+    return mejor;
 }
 
 
@@ -653,7 +670,14 @@ bool _esta_libre(void* elem) {
 				return ((worker*)elem)->libre == true;
 			}
 
+bool _buscar_por_query_id(void* elem) {
+    return ((worker*)elem)->query_asignada == query_id_para_buscar;
+}
 
+worker* find_worker_by_query(int query_id) {
+    query_id_para_buscar = query_id;   // seteo la variable
+    return list_find(lista_workers, _buscar_por_query_id);
+}
 
 void update_by_disconnect_worker(int id_query) {
  
@@ -847,7 +871,7 @@ void update_by_end(int id_query , int pc_update){
 }
 
 void update_by_interrupt (int id_query , int pc_update){
-
+ log_info(master_log,"En update_by_interrupt");
      pthread_mutex_lock(&mutex_exec);
     query* q_found = NULL;
     int size = queue_size(q_exec);
@@ -1155,4 +1179,27 @@ void desalojar_worker(int fd_worker){
 		enviar_struct(msg,fd_worker);
         
 
+}
+
+
+void mover_query_a_exec(query* q) {
+     pthread_mutex_lock(&mutex_exec);
+    pthread_mutex_lock(&mutex_ready);
+    t_list* lista = q_ready->elements;
+
+    int idx = list_find_index(lista, q);
+    if (idx != -1) {
+        query* removida = list_remove(lista, idx);  // la saco de READY
+        queue_push(q_exec, removida);               // la pongo en EXEC
+    }
+     pthread_mutex_unlock(&mutex_exec);
+    pthread_mutex_unlock(&mutex_ready);
+}
+
+int list_find_index(t_list* list, void* element) {
+    for (int i = 0; i < list_size(list); i++) {
+        if (list_get(list, i) == element)
+            return i;
+    }
+    return -1;
 }

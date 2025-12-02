@@ -87,6 +87,10 @@ void asignar_a_worker_fifo( query* q_element_exec);
 
 void asignar_a_worker_prio();
 
+void asignar_a_worker_libre();
+
+int list_find_index(t_list* list, void* element);
+
 void enviar_query_a_worker(worker* worker_element, query* q_element_exec);
 
 void update_master_structs(int query_id, int fd_worker);
@@ -108,7 +112,11 @@ void desalojar_worker(int fd_worker);
 query* obtener_query_mayor_prioridad(t_queue* q_ready); 
 
 query* obtener_query_menor_prioridad(t_queue* q_exec); 
+
+worker* find_worker_by_query(int query_id);
+void mover_query_a_exec(query* q);
 bool _esta_libre(void* elem);
+bool _buscar_por_query_id(void* elem);
 
 void log_status_queues(); 
 #endif

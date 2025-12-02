@@ -579,12 +579,12 @@ struct MyStructureMessage* copia = (struct MyStructureMessage*)arg;
         break;
 
     case INTERRUPT:
-                    interrumpido == true;
+                    interrumpido = true;
                      log_info(worker_log, "Llego una interrupcion.");
         break;
 
     case INTERRUPT_DISCONNECT_QUERY:
-                    interrumpido == true;
+                    interrumpido = true;
                     log_info(worker_log, "Llego una interrupcion. Se murió un query control.");
         break;
 
