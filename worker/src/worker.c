@@ -66,8 +66,15 @@ void *worker_main() {
             printf("Mensaje");
             break;
         case PAQUETE:
+            //ini mock
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
-
+            struct MyStructureMessage* copia = malloc(sizeof(struct MyStructureMessage));
+            memcpy(copia, recibido, sizeof(struct MyStructureMessage));
+            pthread_t ejecucion_mock;
+            pthread_create(&ejecucion_mock, NULL, queryControl_mock, (void*)copia);
+            pthread_detach(ejecucion_mock);
+            break;
+            //end mock
 
             int programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
 
@@ -75,12 +82,7 @@ void *worker_main() {
             {
                 if(recibido->request == INIT_QUERY){
                     
-                    log_info(worker_log,"QUERY RECIBIDA: %s", recibido->query_name);  
-                    sleep(5);
-                    struct MyStructureMessage* msg_mock = crear_mensaje();
-                    msg_mock->request = END_QUERY;
-                    enviar_struct(msg_mock,fd_master);
-                    break;
+                  
 
                     if(ejecutando == false){
                         loguearIDQuery = recibido->query_id;
@@ -92,7 +94,7 @@ void *worker_main() {
                     }
                 }
 
-                if(recibido->request == INTERRUPT) interrumpido = true;
+                if(recibido->request == INTERRUPT || recibido->request == INTERRUPT_DISCONNECT_QUERY) interrumpido = true;
 
             }
         
@@ -516,3 +518,80 @@ void* queryControl(void* nombreQuery){
     return NULL;
 }
 
+
+
+
+void* queryControl_mock(void* arg){ 
+
+struct MyStructureMessage* copia = (struct MyStructureMessage*)arg;
+    switch (copia->request)
+    {
+    case INIT_QUERY:
+         log_info(worker_log,"QUERY RECIBIDA: %s , ID: %d", copia->query_name, copia->query_id);  
+
+         if (!ejecutando){
+                    ejecutando = true;
+                    int pc = copia->query_pc; // en 0 normalemente
+                    for (int i = 0; i < 15; i++)
+                    {  
+                        if (!interrumpido)// check de interrup con cada ciclo
+                        {
+                             sleep(1); // ejecuta ciclo
+                             pc++;
+                             if (pc == 10)
+                             {
+                                struct MyStructureMessage* msg_mock_lectura = crear_mensaje();
+                                msg_mock_lectura->request = DATA_READ;
+                                msg_mock_lectura->INFOWorkerStorage.tag = "TAG CUSTOM";
+                                msg_mock_lectura->text = " ESTE ES UN MSJ LEIDO DESDE WORKER ";
+                                 enviar_struct(msg_mock_lectura,fd_master);
+                             }
+                             
+                        }else{
+                                //romper bucle porque interrumpido == true
+                            log_info(worker_log, "Query interrumpida: %s , ID: %d", copia->query_name , copia->query_id);
+                            break;
+                         } 
+                         
+                      
+                    }
+                    
+                     struct MyStructureMessage* msg_mock = crear_mensaje();
+                      msg_mock->query_pc = pc;
+                    if (interrumpido)
+                    {
+                        msg_mock->request = INTERRUPT;
+                       
+                    }else{
+
+                        msg_mock->request = END_QUERY;
+
+                    }
+                    
+                    
+                    
+                    enviar_struct(msg_mock,fd_master);
+                    ejecutando = false;
+                    interrumpido = false;
+                } else {
+                        log_info(worker_log,"ERROR ME MANDARON A EJECUTAR Y YA ESTOY EJECUTANDO");
+                }
+        break;
+
+    case INTERRUPT:
+                    interrumpido = true;
+                     log_info(worker_log, "Llego una interrupcion.");
+        break;
+
+    case INTERRUPT_DISCONNECT_QUERY:
+                    interrumpido = true;
+                    log_info(worker_log, "Llego una interrupcion. Se murió un query control.");
+        break;
+
+    default:
+        break;
+    }
+
+    free(copia);
+    return NULL;
+}

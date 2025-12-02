@@ -80,15 +80,15 @@ void * hilo_query(){
 		    log_info(query_log,"LLEGO UN PAQUETE");
              struct MyStructureMessage* msg_recibido = recibir_struct(fd_sv_master);
 
-			 log_info(query_log, 
+			//  log_info(query_log, 
 			
-				"%d\n%d\n%d\n%d\n%s\n", 
-					msg_recibido->message_code,
-					msg_recibido->modulo_name,
-					msg_recibido->request,
-					msg_recibido->response,
-					msg_recibido->text
-			);
+			// 	"%d\n%d\n%d\n%d\n%s\n", 
+			// 		msg_recibido->message_code,
+			// 		msg_recibido->modulo_name,
+			// 		msg_recibido->request,
+			// 		msg_recibido->response,
+			// 		msg_recibido->text
+			// );
 
 			if (msg_recibido->request == DATA_READ)
 			{
