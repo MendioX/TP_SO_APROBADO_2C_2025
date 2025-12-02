@@ -26,7 +26,10 @@ void* queryControl(void* nombreQuery);
 void iniciar_config()
 {
 
-    t_config *worker_config = config_create(string_from_format("configs/%s.cfg", modulo_config));
+   // t_config *worker_config = config_create(string_from_format("configs/%s.cfg", modulo_config));
+
+    t_config *worker_config = config_create("/home/utnso/tp-2025-2c-KernelPanic/worker/configs/worker1.cfg");
+
 
     if (worker_config == NULL)
     {
@@ -55,8 +58,6 @@ void *worker_main() {
 
     while (true)
     {
-        
-
 
         int cod_op= recibir_operacion(fd_master);
 
