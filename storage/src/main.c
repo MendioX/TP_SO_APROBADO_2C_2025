@@ -584,7 +584,7 @@ void * atender_peticiones(void *fd_cliente_conectado)
 	int fd_cliente = *((int *)fd_cliente_conectado);
 
 	free(fd_cliente_conectado);
-./bin/query_control /home/utnso/tp-2025-2c-KernelPanic/query_control/configs/c2.cfg /home/utnso/tp-2025-2c-KernelPanic/query_control/configs/query1.cfg
+
 	int cant_workers = 0;
 
 	while (true)
@@ -635,6 +635,7 @@ void * atender_peticiones(void *fd_cliente_conectado)
 					log_info(storage_log, "Conexión de Worker: “##Se conecta el Worker <%d> - Cantidad de Workers: <%d>",msj_recibido->worker_id, cant_workers);
 
 					free(msj_recibido);
+					break;
 
 					}
 
