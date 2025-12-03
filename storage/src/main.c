@@ -584,7 +584,7 @@ void * atender_peticiones(void *fd_cliente_conectado)
 	int fd_cliente = *((int *)fd_cliente_conectado);
 
 	free(fd_cliente_conectado);
-
+//./bin/query_control /home/utnso/tp-2025-2c-KernelPanic/query_control/configs/c2.cfg /home/utnso/tp-2025-2c-KernelPanic/query_control/configs/query1.cfg
 	int cant_workers = 0;
 
 	while (true)
@@ -655,7 +655,8 @@ void * atender_peticiones(void *fd_cliente_conectado)
 					 	msj_recibido->response,
 					 	msj_recibido->text,
     					msj_recibido->worker_id);
-
+						// msj_recibido->query_name;
+						// msj_recibido->INFOWorkerStorage.tag;
 						//create(nombre_file, tag);
 						create("ES_UNA", "PRUEBA");
 						log_info(storage_log, "CREATE FINALIZADO");
@@ -669,31 +670,51 @@ void * atender_peticiones(void *fd_cliente_conectado)
 
 						case WRITE:
 						log_info(storage_log, "SE RECIBE WRITE");
+						// msj_recibido->query_name;
+						// msj_recibido->INFOWorkerStorage.tag;
+						// msj_recibido->INFOWorkerStorage.direccion;
+						// msj_recibido->INFOWorkerStorage.contenido;
+						
 						//write(nombre_file, tag, direccion_base, contenido);
 						break;
 
 						case READ:
 						log_info(storage_log, "SE RECIBE READ");
+						// msj_recibido->query_name;
+						// msj_recibido->INFOWorkerStorage.tag;
+						// msj_recibido->INFOWorkerStorage.direccion;
+						// msj_recibido->INFOWorkerStorage.tamanio;
 						//read(nombre_file, tag, direccion_base, tamanio);
 						break;
 
 						case TAG:
 						log_info(storage_log, "SE RECIBE TAG");
-						//tag(nom_file_orig, nom_tag_orig, nom_file_dest, nom_tag_dest);
+						// msj_recibido->query_name;
+						// msj_recibido->INFOWorkerStorage.tag;
+						// msj_recibido->text; //nom_file_dest
+						// msj_recibido->INFOWorkerStorage.tagdestino:
+						// msj_recibido->INFOWorkerStorage.tamanio;
+						// //tag(nom_file_orig, nom_tag_orig, nom_file_dest, nom_tag_dest);
 						break;
 
 						case COMMIT:
 						log_info(storage_log, "SE RECIBE COMMIT");
+						// msj_recibido->query_name;
+						// msj_recibido->INFOWorkerStorage.tag;
 						//commit(nombre_file, tag);
 						break;
 
 						case FLUSH:
 						log_info(storage_log, "SE RECIBE FLUSH");
+						// msj_recibido->query_name;
+						// msj_recibido->INFOWorkerStorage.tag;
 						//flush(nombre_file, tag);
 						break;
 
 						case DELETE:
 						log_info(storage_log, "SE RECIBE DELETE");
+						// msj_recibido->query_name;
+						// msj_recibido->INFOWorkerStorage.tag;
 						//delete(nombre_file, tag);
 						break;
 					}
@@ -798,9 +819,9 @@ asignando el tamaño recibido por parámetro (deberá ser múltiplo del tamaño 
 void iniciar_config()
 {
 
-	t_config *storage_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/storage/configs/storage1.cfg", archivo_config));
+	//t_config *storage_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/storage/configs/storage1.cfg", archivo_config));
 
-	//t_config *storage_config = config_create(archivo_config);
+	t_config *storage_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
 
 
 	if (storage_config == NULL)
@@ -848,7 +869,7 @@ void iniciar_superbloque()
 {
 	char *superbloque_path = string_new();
 	string_append(&superbloque_path, PUNTO_MONTAJE);
-	string_append(&superbloque_path, "/superblock.config");
+	string_append(&superbloque_path, "/superblock.cfg");
 
 	superbloque = config_create(superbloque_path);
 
