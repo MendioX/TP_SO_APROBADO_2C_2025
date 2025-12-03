@@ -635,6 +635,7 @@ void * atender_peticiones(void *fd_cliente_conectado)
 					log_info(storage_log, "Conexión de Worker: “##Se conecta el Worker <%d> - Cantidad de Workers: <%d>",msj_recibido->worker_id, cant_workers);
 
 					free(msj_recibido);
+					break;
 
 					}
 
