@@ -13,8 +13,10 @@
 #include <errno.h>
 #include <commons/crypto.h>
 #include <commons/config.h>
+#include <fcntl.h>
+#include <unistd.h>
 
-
+#include <dirent.h>
 
 extern char* PUERTO_ESCUCHA;
 extern bool FRESH_START;
@@ -22,6 +24,8 @@ extern char* PUNTO_MONTAJE;
 extern int RETARDO_OPERACION;
 extern int RETARDO_ACCESO_BLOQUE;
 extern char* LOG_LEVEL;
+extern int BLOCK_SIZE_INT;
+extern int FS_SIZE_INT;
 
 extern t_log* storage_log ;
 extern int fd_server;
@@ -85,5 +89,17 @@ void inicializar_bitmap();
 void inicializar_blocks_hash_index();
 
 void rmdir_recursive(const char *path);
+
+void op_truncate(char* nombre_file, char* tag, int tamanio);
+
+bool existe_file_tag(char* nombre_archivo, char* tag);
+
+int detectar_bloque_fisico(const char* path_physical_base, struct stat* st_logical) ;
+
+void update_metadata(char* nombre_file, char* tag, int tamanio, char* estado) ;
+
+void enviar_bloque_logico_worker(char* nombre_file, char* tag, int bloque_logico, int fd_worker);
+
+bool guardar_contenido_del_bloque( char* nombre_file, char* tag,char* contenido,  int bloque_logico, int fd_worker);
 
 #endif
