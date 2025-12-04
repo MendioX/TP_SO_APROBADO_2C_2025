@@ -578,17 +578,17 @@ void *hilo_server()
 }
 
 void * atender_peticiones(void *fd_cliente_conectado)
-{
+{//inic atender_peticiones
 	log_info(storage_log, "HILO DE ATENCION DE PETICIONES");
 
 	int fd_cliente = *((int *)fd_cliente_conectado);
 
 	free(fd_cliente_conectado);
-//./bin/query_control /home/utnso/tp-2025-2c-KernelPanic/query_control/configs/c2.cfg /home/utnso/tp-2025-2c-KernelPanic/query_control/configs/query1.cfg
+
 	int cant_workers = 0;
 
 	while (true)
-	{
+	{//inic while
 		op_code cod_op = recibir_operacion(fd_cliente);
 
 		log_info(storage_log, "Se recibe una operacion");
@@ -596,77 +596,66 @@ void * atender_peticiones(void *fd_cliente_conectado)
 		struct MyStructureMessage* msj_recibido = recibir_struct(fd_cliente);
 
 		switch (cod_op)
-		{
+			{//inic switch
+				case MENSAJE:
+					log_info(storage_log, "NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
+				break;
+		
+				case PAQUETE: //inic case PAQUETE
+				switch (msj_recibido->message_code){
+							case COD_1: //inic case COD_1
+							if((msj_recibido->request)== HANDSHAKE)
+									{
+										log_info(storage_log,"%d\n%d\n%d\n%d\n%s\n%d\n",
+													msj_recibido->message_code,
+													msj_recibido->modulo_name,
+													msj_recibido->request,
+													msj_recibido->response,
+													msj_recibido->text,
+													msj_recibido->worker_id);
 
-		case MENSAJE:
-			log_info(storage_log, "NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
-			break;
-		case PAQUETE:
-				switch (msj_recibido->message_code)
-				{
-				case COD_1:
-				if((msj_recibido->request)== HANDSHAKE)
-					{
-					
-					log_info(storage_log,
-					"%d\n%d\n%d\n%d\n%s\n%d\n",
-					 	msj_recibido->message_code,
-					 	msj_recibido->modulo_name,
-						msj_recibido->request,
-					 	msj_recibido->response,
-					 	msj_recibido->text,
-    					msj_recibido->worker_id);
+										struct MyStructureMessage* msg = crear_mensaje();
 
-					struct MyStructureMessage* msg = crear_mensaje();
+										msg->message_code = COD_1;
+										msg->modulo_name = STORAGE;   
+										msg->request = HANDSHAKE;
+										msg->response = OK;
+										msg->text = "SOY UN STORAGE";
+										msg->INFOWorkerStorage.tamanio = atoi(BLOCK_SIZE);
 
-					msg->message_code = COD_1;
-					msg->modulo_name = STORAGE;   
-					msg->request = HANDSHAKE;
-					msg->response = OK;
-					msg->text = "SOY UN STORAGE";
-					msg->INFOWorkerStorage.tamanio = atoi(BLOCK_SIZE);
+										enviar_struct(msg, fd_cliente);
+										free(msg);
+										cant_workers++;
+										log_info(storage_log, "Conexión de Worker: “##Se conecta el Worker <%d> - Cantidad de Workers: <%d>",msj_recibido->worker_id, cant_workers);
+										free(msj_recibido);
+								    }
+					    	break; //fin switch
 
-					enviar_struct(msg, fd_cliente);
+							case COD_2:
+							switch (msj_recibido->INFOWorkerStorage.instruccion) //inic switch
+								{
+									case CREATE:
+									log_info(storage_log, "SE RECIBE CREATE");
 
-					free(msg);
+										log_info(storage_log,
+									"%d\n%d\n%d\n%d\n%s\n%d\n%s\n%s",
+									msj_recibido->message_code,
+									msj_recibido->modulo_name,
+									msj_recibido->request,
+									msj_recibido->response,
+									msj_recibido->text,
+									msj_recibido->worker_id,
+									msj_recibido->query_name,
+									msj_recibido->INFOWorkerStorage.tag);
 
-					cant_workers++;
-
-					log_info(storage_log, "Conexión de Worker: “##Se conecta el Worker <%d> - Cantidad de Workers: <%d>",msj_recibido->worker_id, cant_workers);
-
-					free(msj_recibido);
-					break;
-
-					}
-
-
-
-				case COD_2:
-					switch (msj_recibido->INFOWorkerStorage.instruccion)
-					{
-						case CREATE:
-						log_info(storage_log, "SE RECIBE CREATE");
-
-							log_info(storage_log,
-						"%d\n%d\n%d\n%d\n%s\n%d\n",
-					 	msj_recibido->message_code,
-					 	msj_recibido->modulo_name,
-						msj_recibido->request,
-					 	msj_recibido->response,
-					 	msj_recibido->text,
-    					msj_recibido->worker_id);
-						// msj_recibido->query_name;
-						// msj_recibido->INFOWorkerStorage.tag;
-						//create(nombre_file, tag);
-						create("ES_UNA", "PRUEBA");
-						log_info(storage_log, "CREATE FINALIZADO");
-						
-
-						break;
-						case TRUNCATE:
-						log_info(storage_log, "SE RECIBE TRUNCATE");
-						//truncate(nombre_file, tag, tamanio);
-						break;
+									create(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);  // create(nombre_file, tag); 
+									//create("ES_UNA", "PRUEBA");
+									log_info(storage_log, "CREATE FINALIZADO");
+									break;
+							case TRUNCATE:
+							log_info(storage_log, "SE RECIBE TRUNCATE");
+							//truncate(nombre_file, tag, tamanio);
+							break;
 
 						case WRITE:
 						log_info(storage_log, "SE RECIBE WRITE");
@@ -718,11 +707,12 @@ void * atender_peticiones(void *fd_cliente_conectado)
 						//delete(nombre_file, tag);
 						break;
 					}
-			    }
-        }
-    }
+			    break;
+				}
+        	}//fin switch
+    }//fin while
 
-}
+}//fin atender_peticiones
 /*
 Esta operación creará un nuevo File dentro del FS. Para ello recibirá el nombre del File y un Tag inicial para crearlo.
 Deberá crear el archivo de metadata en estado WORK_IN_PROGRESS y no asignarle ningún bloque.
