@@ -17,3 +17,10 @@ obj/
 !.vscode/launch.json
 !.vscode/settings.json
 !.vscode/tasks.json
+
+
+# Ignorar todo el punto de montaje
+utils/share_point/montaje_storage/*
+
+# Pero NO ignorar el archivo de configuración del superblock
+!utils/share_point/montaje_storage/superblock.cfg
