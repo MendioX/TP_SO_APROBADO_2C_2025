@@ -73,7 +73,8 @@ int main(int argc, char *argv[])
 		iniciar_fz_existente();
 	}
 
-	
+	dump_bitmap(); 
+
 	if (existe_file_tag("OST_NFSMW", "V1"))
 	{
 		op_truncate("OST_NFSMW", "V1", 8192);
@@ -84,17 +85,34 @@ int main(int argc, char *argv[])
 		update_metadata("OST_NFSMW", "V1", 8192, "WORK_IN_PROGRESS");
 	}
 
-	 enviar_bloque_logico_worker("OST_NFSMW", "V1", 0, 15); 
+	create("OST_NFSMW", "V2");
+	op_truncate("OST_NFSMW", "V2", 128);
+	update_metadata("OST_NFSMW", "V2", 128, "WORK_IN_PROGRESS");
+	guardar_contenido_del_bloque( "OST_NFSMW", "V2","son_16_de_largo_",  2, 90);
+	update_metadata("OST_NFSMW", "V2", -1, "WORK_IN_PROGRESS");
 
-	 enviar_bloque_logico_worker("OST_NFSMW", "V1", 1, 15); 
+	enviar_bloque_logico_worker("OST_NFSMW", "V1", 0, 15); 
+
+	enviar_bloque_logico_worker("OST_NFSMW", "V1", 1, 15); 
 
 	guardar_contenido_del_bloque( "OST_NFSMW", "V1","son_16_de_largo_",  7, 90); 
 	
-	guardar_contenido_del_bloque( "OST_NFSMW", "V1","son_16_de_largo_",  8, 90); 
+	guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage1",  8, 90); 
 	
 	guardar_contenido_del_bloque( "OST_NFSMW", "V1","son_16_de_largo_",  9, 90);
 	
-	guardar_contenido_del_bloque( "OST_NFSMW", "V1","son_16_de_largo_",  10, 90); 
+	guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage2",  10, 90); 
+
+	update_metadata("OST_NFSMW", "V1", -1, "WORK_IN_PROGRESS"); // con -1 decimos que no se toca el dato
+	
+	dump_bitmap(); 
+	
+	eliminar_tag("OST_NFSMW", "V1", 90);
+
+	create("OST_NFSMW", "V1");
+
+
+	dump_bitmap(); 
 
 	pthread_t server;
 
@@ -404,40 +422,87 @@ void crear_blocks_hash_index()
 	log_info(storage_log, "Nuevo blocks_hash_index creado");
 }
 
+// void crear_bitmap()
+// {
+// 	char *bitmap_path = string_new();
+// 	string_append(&bitmap_path, PUNTO_MONTAJE);
+// 	string_append(&bitmap_path, "/bitmap.bin");
+
+// 	FILE *archivo_bitmap = fopen(bitmap_path, "a+");
+// 	// "a+": para que se genere si no existe y no se elimine todo si ya fue creado.
+
+// 	int fildes = fileno(archivo_bitmap);
+// 	// El file descriptor utilizado por MMap
+
+// 	int fs_size = atoi(FS_SIZE);
+// 	int block_size = atoi(BLOCK_SIZE);
+
+// 	int tamaño_bit_map = fs_size / block_size;
+
+// 	ftruncate(fildes, tamaño_bit_map);
+
+// 	void *mappeo = mmap(0, tamaño_bit_map, PROT_WRITE | PROT_READ, MAP_SHARED, fildes, 0);
+
+// 	bitarray = bitarray_create_with_mode(mappeo, tamaño_bit_map, LSB_FIRST);
+
+// 	// forma de operar
+// 	// strncpy(mappeo, "Hello World", strlen("Hello World") + 1);
+// 	// msync(mappeo, strlen("Hello World") + 1, MS_SYNC);
+// 	// Hello World (en el archivo)
+// 	// strncpy(mappeo + 6, "UTNSO", strlen("UTNSO") + 1);
+// 	// msync(mappeo, tamanio, MS_SYNC)
+// 	// Hello UTNSO (tengo ahora en el archivo)
+
+// 	log_info(storage_log, "Nuevo bitmap creado");
+// }
+
 void crear_bitmap()
 {
-	char *bitmap_path = string_new();
-	string_append(&bitmap_path, PUNTO_MONTAJE);
-	string_append(&bitmap_path, "/bitmap.bin");
+    char *bitmap_path = string_new();
+    string_append(&bitmap_path, PUNTO_MONTAJE);
+    string_append(&bitmap_path, "/bitmap.bin");
 
-	FILE *archivo_bitmap = fopen(bitmap_path, "a+");
-	// "a+": para que se genere si no existe y no se elimine todo si ya fue creado.
+    FILE *archivo_bitmap = fopen(bitmap_path, "a+");
+    if (!archivo_bitmap) {
+        log_error(storage_log, "crear_bitmap: fopen falló %s", bitmap_path);
+        return;
+    }
 
-	int fildes = fileno(archivo_bitmap);
-	// El file descriptor utilizado por MMap
+    int fildes = fileno(archivo_bitmap);
 
-	int fs_size = atoi(FS_SIZE);
-	int block_size = atoi(BLOCK_SIZE);
+    int fs_size = atoi(FS_SIZE);      // ej 65536
+    int block_size = atoi(BLOCK_SIZE); // ej 16
 
-	int tamaño_bit_map = fs_size / block_size;
+    int cantidad_bloques = fs_size / block_size; // 4096
+    int tam_bytes = (cantidad_bloques + 7) / 8;  // ceil(bits/8) -> 512
 
-	ftruncate(fildes, tamaño_bit_map);
+    // Reservar el archivo con la cantidad de BYTES correcta
+    if (ftruncate(fildes, tam_bytes) != 0) {
+        log_error(storage_log, "crear_bitmap: ftruncate fallo (errno=%d)", errno);
+        fclose(archivo_bitmap);
+        return;
+    }
 
-	void *mappeo = mmap(0, tamaño_bit_map, PROT_WRITE | PROT_READ, MAP_SHARED, fildes, 0);
+    void *mappeo = mmap(NULL, tam_bytes, PROT_WRITE | PROT_READ, MAP_SHARED, fildes, 0);
+    if (mappeo == MAP_FAILED) {
+        log_error(storage_log, "crear_bitmap: mmap fallo (errno=%d)", errno);
+        fclose(archivo_bitmap);
+        return;
+    }
 
-	bitarray = bitarray_create_with_mode(mappeo, tamaño_bit_map, LSB_FIRST);
+    // Inicializar a 0 si el archivo era nuevo
+    memset(mappeo, 0, tam_bytes);
+    msync(mappeo, tam_bytes, MS_SYNC);
 
-	// forma de operar
-	// strncpy(mappeo, "Hello World", strlen("Hello World") + 1);
-	// msync(mappeo, strlen("Hello World") + 1, MS_SYNC);
-	// Hello World (en el archivo)
-	// strncpy(mappeo + 6, "UTNSO", strlen("UTNSO") + 1);
-	// msync(mappeo, tamanio, MS_SYNC)
-	// Hello UTNSO (tengo ahora en el archivo)
+    // Usar el mismo modo en toda la app. Recomiendo LSB_FIRST si lo venías usando.
+    bitarray = bitarray_create_with_mode((char*)mappeo, tam_bytes, LSB_FIRST);
 
-	log_info(storage_log, "Nuevo bitmap creado");
+    log_info(storage_log, "Nuevo bitmap creado: bloques=%d bytes=%d", cantidad_bloques, tam_bytes);
+
+    // No cerrar antes de desmapear: dejamos que la función que cierre/frees haga munmap/close cuando corresponda,
+    // o si querés desmapear ya:
+    // bitarray_destroy(bitarray); munmap(mappeo, tam_bytes); fclose(archivo_bitmap);
 }
-
 
 
 
@@ -1080,105 +1145,168 @@ int detectar_bloque_fisico(const char* path_physical_base, struct stat* st_logic
 }
 
 
-void update_metadata(char* nombre_file, char* tag, int tamanio, char* estado) 
+void update_metadata(char* nombre_file, char* tag, int tamanio, char* estado)
 {
+    log_info(storage_log, "Actualizando metadata con hash mapping para %s/%s",
+             nombre_file, tag);
+
+    // -------------------------------
+    // 1) Paths
+    // -------------------------------
     char path_tag[PATH_MAX];
     sprintf(path_tag, "%s/files/%s/%s", PUNTO_MONTAJE, nombre_file, tag);
 
     char path_metadata[PATH_MAX];
     sprintf(path_metadata, "%s/metadata.config", path_tag);
 
-    char path_logical[PATH_MAX];
-    sprintf(path_logical, "%s/logical_blocks", path_tag);
+    char path_logical_blocks[PATH_MAX];
+    sprintf(path_logical_blocks, "%s/logical_blocks", path_tag);
 
-    char path_physical[PATH_MAX];
-    sprintf(path_physical, "%s/physical_blocks", PUNTO_MONTAJE);
+    char path_blocks_hash[PATH_MAX];
+    sprintf(path_blocks_hash, "%s/blocks_hash_index.config", PUNTO_MONTAJE);
 
-    log_info(storage_log, "Actualizando metadata: %s/%s", nombre_file, tag);
-
-    // Cargar el config existente
-    t_config* config = config_create(path_metadata);
-    if (!config) {
+    // -------------------------------
+    // 2) Cargar metadata existente
+    // -------------------------------
+    t_config* metadata = config_create(path_metadata);
+    if (!metadata) {
         log_error(storage_log, "No se pudo abrir metadata.config en %s", path_metadata);
         return;
     }
 
-    // Obtener bloques lógicos existentes
-    DIR* dir = opendir(path_logical);
-    if (!dir) {
-        log_error(storage_log, "No se pudo abrir logical_blocks en %s", path_logical);
-        config_destroy(config);
+    // -------------------------------
+    // 3) Abrir blocks_hash_index.config
+    // -------------------------------
+    t_config* blocks_hash_index = config_create(path_blocks_hash);
+    if (!blocks_hash_index) {
+        log_error(storage_log, "No se pudo abrir blocks_hash_index.config");
+        config_destroy(metadata);
         return;
     }
 
-    struct dirent* entry;
-    t_list* lista_bloques = list_create();
+    // -------------------------------
+    // 4) Contar bloques lógicos --- escanear el directorio
+    // -------------------------------
+    DIR* dir = opendir(path_logical_blocks);
+    if (!dir) {
+        log_error(storage_log, "No se pudo abrir logical_blocks en %s", path_logical_blocks);
+        config_destroy(metadata);
+        config_destroy(blocks_hash_index);
+        return;
+    }
 
+    int max_bloque_logico = -1;
+
+    struct dirent* entry;
     while ((entry = readdir(dir)) != NULL) {
 
-        // Ignorar . y ..
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
             continue;
 
-        // Path del bloque lógico
-        char path_logical_file[PATH_MAX];
-        sprintf(path_logical_file, "%s/%s", path_logical, entry->d_name);
+        // extraer el número NNNNNN.dat → entero
+        int bloq = atoi(entry->d_name);
+        if (bloq > max_bloque_logico)
+            max_bloque_logico = bloq;
+    }
+    closedir(dir);
 
-        struct stat st_logical;
-        if (stat(path_logical_file, &st_logical) != 0)
-            continue;
+    if (max_bloque_logico < 0) {
+        log_error(storage_log, "No existen bloques lógicos en %s", path_logical_blocks);
+        config_destroy(metadata);
+        config_destroy(blocks_hash_index);
+        return;
+    }
 
-        // Deducir el bloque físico por hardlink
-        int bloque_fisico = detectar_bloque_fisico(path_physical, &st_logical);
+    int total_logicos = max_bloque_logico + 1;
+    log_info(storage_log, "Total de bloques lógicos detectados: %d", total_logicos);
 
-        if (bloque_fisico < 0) {
-            log_error(storage_log, "No se pudo deducir bloque físico para %s", path_logical_file);
+    // -------------------------------
+    // 5) Crear array físico
+    // -------------------------------
+    int* bloques_fisicos = calloc(total_logicos, sizeof(int));
+
+    // -------------------------------
+    // 6) Recorrer del 0 al max
+    // -------------------------------
+    for (int bloq = 0; bloq < total_logicos; bloq++) {
+
+        char path_bloq[PATH_MAX];
+        sprintf(path_bloq, "%s/%06d.dat", path_logical_blocks, bloq);
+
+        FILE* f = fopen(path_bloq, "rb");
+        if (!f) {
+            log_error(storage_log, "No se puede leer: %s", path_bloq);
+            bloques_fisicos[bloq] = -1;
             continue;
         }
 
-        // Guardar el índice deducido
-        int* value = malloc(sizeof(int));
-        *value = bloque_fisico;
-        list_add(lista_bloques, value);
+        // leer 16 bytes
+        char buffer[BLOCK_SIZE_INT];
+        fread(buffer, 1, BLOCK_SIZE_INT, f);
+        fclose(f);
+
+        // hash
+        char* digest = crypto_md5(buffer, BLOCK_SIZE_INT);
+
+        // buscar entrada en config
+        char* entry_val = config_get_string_value(blocks_hash_index, digest);
+        if (!entry_val) {
+            log_error(storage_log,
+                      "Hash inexistente en blocks_hash_index: %s (bloque lógico %d)",
+                      digest, bloq);
+            free(digest);
+            bloques_fisicos[bloq] = -1;
+            continue;
+        }
+
+        // entry_val = "BLOCK0014"
+        int bloque_fisico = atoi(entry_val + 5); // salteamos "BLOCK"
+        bloques_fisicos[bloq] = bloque_fisico;
+
+        free(digest);
     }
 
-    closedir(dir);
+    // -------------------------------
+    // 7) Construir string BLOCKS=[x,y,z]
+    // -------------------------------
+    char bloques_str[4096];
+    strcpy(bloques_str, "BLOCKS=[");
 
-    // Construir string BLOCKS=[x,y,z]
-    char bloques_str[2048] = "BLOCKS=[";
-
-    for (int i = 0; i < list_size(lista_bloques); i++) {
-        int* val = list_get(lista_bloques, i);
+    for (int i = 0; i < total_logicos; i++) {
         char tmp[32];
-        sprintf(tmp, "%d", *val);
+        sprintf(tmp, "%d", bloques_fisicos[i]);
         strcat(bloques_str, tmp);
 
-        if (i < list_size(lista_bloques) - 1)
+        if (i < total_logicos - 1)
             strcat(bloques_str, ",");
     }
 
     strcat(bloques_str, "]");
 
-    // Log de bloques detectados
-    log_info(storage_log, "Nuevos bloques físicos: %s", bloques_str);
+    log_info(storage_log, "Nuevo mapping físico: %s", bloques_str);
 
-    // ACTUALIZAR CONFIG
-    config_set_value(config, "BLOCKS", bloques_str);
+    // -------------------------------
+    // 8) Guardar metadata
+    // -------------------------------
+    config_set_value(metadata, "BLOCKS", bloques_str);
+    config_set_value(metadata, "ESTADO", estado);
 
-    char tamaño_str[32];
-    sprintf(tamaño_str, "%d", tamanio);
-    config_set_value(config, "TAMAÑO", tamaño_str);
+    if (tamanio > 0) {
+        char tamaño_str[32];
+        sprintf(tamaño_str, "%d", tamanio);
+        config_set_value(metadata, "TAMAÑO", tamaño_str);
+    }
 
-    config_set_value(config, "ESTADO", estado);
+    config_save(metadata);
 
-    // Guardar y limpiar
-    config_save(config);
-    config_destroy(config);
-
-    list_destroy_and_destroy_elements(lista_bloques, free);
+    // cleanup
+    config_destroy(metadata);
+    config_destroy(blocks_hash_index);
+    free(bloques_fisicos);
 
     log_info(storage_log, "Metadata actualizado correctamente (%s/%s)", nombre_file, tag);
 }
+
 
 
 
@@ -1240,13 +1368,7 @@ void enviar_bloque_logico_worker(char* nombre_file, char* tag, int bloque_logico
 
 
 
-bool guardar_contenido_del_bloque(
-    char* nombre_file,
-    char* tag,
-    char* contenido,      // debe tener al menos BLOCK_SIZE_INT bytes
-    int bloque_logico,
-    int fd_worker
-) {
+bool guardar_contenido_del_bloque(  char* nombre_file,  char* tag,   char* contenido,   int bloque_logico,  int fd_worker) {
     // -------------------------
     // Rutas principales
     // -------------------------
@@ -1406,64 +1528,43 @@ bool guardar_contenido_del_bloque(
     // -------------------------
     // 6) Si no existe el hash: buscar bloque libre en bitmap
     // -------------------------
-    int fd_bitmap = open(path_bitmap, O_RDWR);
-    if (fd_bitmap == -1) {
-        log_error(storage_log, "No se pudo abrir bitmap %s (errno=%d)", path_bitmap, errno);
-        config_destroy(hash_index);
-        free(digest_new);
-        config_destroy(metadata);
-        return false;
-    }
+		// Abrir bitmap
+		int fd_bitmap = open(path_bitmap, O_RDWR);
+		if (fd_bitmap == -1) { /* error */ }
 
-    struct stat sb;
-    if (fstat(fd_bitmap, &sb) != 0) {
-        log_error(storage_log, "fstat(bitmap) falló (errno=%d)", errno);
-        close(fd_bitmap);
-        config_destroy(hash_index);
-        free(digest_new);
-        config_destroy(metadata);
-        return false;
-    }
+		// stat para saber tamaño (ya en bytes)
+		struct stat sb;
+		if (fstat(fd_bitmap, &sb) != 0) { /* error */ }
 
-    void* map = mmap(NULL, sb.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd_bitmap, 0);
-    if (map == MAP_FAILED) {
-        log_error(storage_log, "mmap del bitmap falló (errno=%d)", errno);
-        close(fd_bitmap);
-        config_destroy(hash_index);
-        free(digest_new);
-        config_destroy(metadata);
-        return false;
-    }
+		size_t tam_bytes = sb.st_size;
+		void* map = mmap(NULL, tam_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd_bitmap, 0);
+		if (map == MAP_FAILED) { /* error */ }
 
-    t_bitarray* bitmap = bitarray_create_with_mode((char*)map, sb.st_size, MSB_FIRST);
-    int maxbits = bitarray_get_max_bit(bitmap);
-    int bloque_libre = -1;
+		// IMPORTANTE: usar el mismo modo LSB_FIRST que en crear_bitmap()
+		t_bitarray* bitmap = bitarray_create_with_mode((char*)map, tam_bytes, LSB_FIRST);
 
-    // posición 0 reservada (según tu nota)
-    for (int i = 1; i < maxbits; i++) {
-        if (!bitarray_test_bit(bitmap, i)) {
-            bitarray_set_bit(bitmap, i);
-            bloque_libre = i;
-            break;
-        }
-    }
+		// cantidad de bits reales
+		int maxbits = bitarray_get_max_bit(bitmap); // = tam_bytes * 8 (internamente)
+		int bloque_libre = -1;
 
-    if (bloque_libre == -1) {
-        log_error(storage_log, "No se encontraron bloques físicos libres en bitmap");
-        bitarray_destroy(bitmap);
-        munmap(map, sb.st_size);
-        close(fd_bitmap);
-        config_destroy(hash_index);
-        free(digest_new);
-        config_destroy(metadata);
-        return false;
-    }
+		// buscar desde 1 (reservado 0)
+		for (int i = 1; i < maxbits; i++) {
+			if (!bitarray_test_bit(bitmap, i)) {
+				bitarray_set_bit(bitmap, i);
+				bloque_libre = i;
+				break;
+			}
+		}
 
-    // persistir bitmap
-    msync(map, sb.st_size, MS_SYNC);
-    bitarray_destroy(bitmap);
-    munmap(map, sb.st_size);
-    close(fd_bitmap);
+		if (bloque_libre == -1) { /* no hay libres */ }
+
+		// persistir
+		msync(map, tam_bytes, MS_SYNC);
+
+		// limpieza
+		bitarray_destroy(bitmap);
+		munmap(map, tam_bytes);
+		close(fd_bitmap);
 
     log_info(storage_log, "Se asignó bloque físico libre: %d", bloque_libre);
 
@@ -1527,4 +1628,273 @@ bool guardar_contenido_del_bloque(
 
     log_info(storage_log, "guardar_contenido_del_bloque OK -> bloque físico %d (logical %d)", bloque_libre, bloque_logico);
     return true;
+}
+
+
+
+
+void eliminar_tag(char* nombre_file , char* tag , int fd_worker)
+{
+    log_info(storage_log, "Eliminando Tag %s:%s", nombre_file, tag);
+
+    if (!existe_file_tag(nombre_file, tag)) {
+        log_error(storage_log, "No existe File:Tag %s:%s", nombre_file, tag);
+        return;
+    }
+
+    char path_tag[PATH_MAX];
+    snprintf(path_tag, sizeof(path_tag), "%s/files/%s/%s", PUNTO_MONTAJE, nombre_file, tag);
+
+    char path_logical[PATH_MAX];
+    snprintf(path_logical, sizeof(path_logical), "%s/logical_blocks", path_tag);
+
+    char path_physical[PATH_MAX];
+    snprintf(path_physical, sizeof(path_physical), "%s/physical_blocks", PUNTO_MONTAJE);
+
+    char path_hash_index[PATH_MAX];
+    snprintf(path_hash_index, sizeof(path_hash_index), "%s/blocks_hash_index.config", PUNTO_MONTAJE);
+
+    char path_bitmap_file[PATH_MAX];
+    snprintf(path_bitmap_file, sizeof(path_bitmap_file), "%s/bitmap.bin", PUNTO_MONTAJE);
+
+    // ---------- abrir & mapear bitmap ----------
+    int fd_bitmap = open(path_bitmap_file, O_RDWR);
+    if (fd_bitmap == -1) {
+        log_error(storage_log, "No se pudo abrir bitmap.bin %s (errno=%d)", path_bitmap_file, errno);
+        return;
+    }
+
+    struct stat sb;
+    if (fstat(fd_bitmap, &sb) != 0) {
+        log_error(storage_log, "fstat(bitmap) falló (errno=%d)", errno);
+        close(fd_bitmap);
+        return;
+    }
+
+    size_t tam_bytes = sb.st_size;
+    if (tam_bytes == 0) {
+        log_error(storage_log, "bitmap.bin tiene tamaño 0");
+        close(fd_bitmap);
+        return;
+    }
+
+    void* map = mmap(NULL, tam_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd_bitmap, 0);
+    if (map == MAP_FAILED) {
+        log_error(storage_log, "mmap del bitmap falló (errno=%d)", errno);
+        close(fd_bitmap);
+        return;
+    }
+
+    // Usa el mismo modo que creaste el bitmap (LSB_FIRST recomendado)
+    t_bitarray* bitmap = bitarray_create_with_mode((char*)map, tam_bytes, LSB_FIRST);
+
+    log_info(storage_log, "Bitmap mmap OK: bytes=%zu bits=%d", tam_bytes, bitarray_get_max_bit(bitmap));
+
+    // ---------- abrir hash index ----------
+    t_config* hash_index = config_create(path_hash_index);
+    if (!hash_index) {
+        log_error(storage_log, "No se pudo abrir blocks_hash_index.config en %s", path_hash_index);
+        bitarray_destroy(bitmap);
+        munmap(map, tam_bytes);
+        close(fd_bitmap);
+        return;
+    }
+
+    // ---------- recorrer logical_blocks ----------
+    DIR* dir = opendir(path_logical);
+    if (!dir) {
+        log_error(storage_log, "No se pudo abrir logical_blocks de %s:%s", nombre_file, tag);
+        config_destroy(hash_index);
+        bitarray_destroy(bitmap);
+        munmap(map, tam_bytes);
+        close(fd_bitmap);
+        return;
+    }
+
+    bool hash_index_modificado = false;
+    struct dirent* entry;
+
+    while ((entry = readdir(dir)) != NULL) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+            continue;
+
+        char path_logical_block[PATH_MAX];
+        snprintf(path_logical_block, sizeof(path_logical_block), "%s/%s", path_logical, entry->d_name);
+
+        // 1) leer bloque lógico (contenido) para obtener hash
+        FILE* fb = fopen(path_logical_block, "rb");
+        if (!fb) {
+            log_error(storage_log, "No se pudo abrir bloque lógico %s", path_logical_block);
+            continue;
+        }
+
+        char buffer[BLOCK_SIZE_INT];
+        size_t r = fread(buffer, 1, BLOCK_SIZE_INT, fb);
+        fclose(fb);
+        if (r == 0) {
+            log_warning(storage_log, "Bloque lógico %s vacío", path_logical_block);
+            // intentar unlink igualmente para limpiar
+            if (unlink(path_logical_block) == 0) {
+                log_info(storage_log, "Se unlinkeó bloque lógico vacío %s", path_logical_block);
+            }
+            continue;
+        }
+
+        // 2) calcular hash del contenido
+        char* hash = crypto_md5(buffer, BLOCK_SIZE_INT);
+        if (!hash) {
+            log_error(storage_log, "crypto_md5 falló para %s", path_logical_block);
+            continue;
+        }
+
+        // 3) buscar en blocks_hash_index
+        if (!config_has_property(hash_index, hash)) {
+            log_error(storage_log, "Hash %s no registrado en blocks_hash_index (archivo %s)", hash, path_logical_block);
+            free(hash);
+            // unlink del logical de todas formas, porque estamos eliminando el tag
+            if (unlink(path_logical_block) == 0) {
+                log_info(storage_log, "Se unlinkeó bloque lógico (hash no encontrado) %s", path_logical_block);
+            }
+            continue;
+        }
+
+        char* blockname = config_get_string_value(hash_index, hash); // ej "BLOCK0010"
+        if (!blockname) {
+            log_error(storage_log, "blocks_hash_index devolvió NULL para hash %s", hash);
+            free(hash);
+            // unlink logical y seguir
+            unlink(path_logical_block);
+            continue;
+        }
+
+        // 4) parsear número de bloque físico
+        int bloque_fisico = -1;
+        if (sscanf(blockname, "BLOCK%4d", &bloque_fisico) != 1) {
+            if (sscanf(blockname, "block%4d", &bloque_fisico) != 1) {
+                const char *p = blockname;
+                while (*p && !isdigit((unsigned char)*p)) p++;
+                if (*p) bloque_fisico = atoi(p);
+            }
+        }
+
+        if (bloque_fisico < 0) {
+            log_error(storage_log, "No pude parsear bloque físico desde '%s' (hash=%s)", blockname, hash);
+            free(hash);
+            unlink(path_logical_block);
+            continue;
+        }
+
+        log_info(storage_log, "Procesando logical %s -> fisico %d (key=%s)", entry->d_name, bloque_fisico, blockname);
+
+        // nunca tocar el bloque 0
+        if (bloque_fisico == 0) {
+            // unlink del logical (porque estamos eliminando el tag)
+            if (unlink(path_logical_block) == 0) {
+                log_info(storage_log, "Se unlinkeó bloque lógico %s (bloque físico 0 no liberable)", path_logical_block);
+            } else {
+                log_warning(storage_log, "No se pudo unlinkear %s (errno=%d)", path_logical_block, errno);
+            }
+            free(hash);
+            continue;
+        }
+
+        // 5) unlink del nombre lógico (lo quitamos ya)
+        if (unlink(path_logical_block) == 0) {
+            log_info(storage_log, "unlink OK: %s", path_logical_block);
+        } else {
+            log_warning(storage_log, "unlink fallo para %s (errno=%d) — seguiremos para comprobar nlink", path_logical_block, errno);
+            // aun asi seguimos para stat del physical
+        }
+
+        // 6) stat del archivo físico para ver referencias restantes
+        char path_test[PATH_MAX];
+        snprintf(path_test, sizeof(path_test), "%s/block%04d.dat", path_physical, bloque_fisico);
+
+        struct stat st;
+        if (stat(path_test, &st) != 0) {
+            log_error(storage_log, "stat fallo para %s (errno=%d)", path_test, errno);
+            free(hash);
+            continue;
+        }
+
+        log_info(storage_log, "Después unlink: stat %s -> inode=%ld nlink=%ld size=%ld",
+                 path_test, (long)st.st_ino, (long)st.st_nlink, (long)st.st_size);
+
+        // 7) decidir si liberar: si tras el unlink nlink == 1 -> ningún otro logical apunta -> liberar
+        if (st.st_nlink <= 1) {
+            // limpiar bit en bitmap
+            bitarray_clean_bit(bitmap, bloque_fisico);
+            log_info(storage_log, "Bloque físico %d liberado en bitmap", bloque_fisico);
+
+            // quitar entrada del hash_index
+				// config_remove_property(hash_index, hash);
+				// hash_index_modificado = true;
+
+            // opcional: eliminar archivo físico del disco
+            if (unlink(path_test) == 0) {
+                log_info(storage_log, "Archivo físico %s eliminado del disco", path_test);
+            } else {
+                // si no se pudo eliminar, lo dejamos (pero bitmap está liberado)
+                log_warning(storage_log, "No se pudo eliminar archivo físico %s (errno=%d)", path_test, errno);
+            }
+        } else {
+            log_info(storage_log, "Bloque físico %d sigue compartido (nlink=%ld) -> no se libera", bloque_fisico, (long)st.st_nlink);
+        }
+
+        free(hash);
+    } // end while
+
+    closedir(dir);
+
+    // persistir cambios en blocks_hash_index si hubo modificaciones
+    if (hash_index_modificado) {
+        config_save(hash_index);
+        log_info(storage_log, "blocks_hash_index.config actualizado (entradas removidas)");
+    }
+
+    // ---------- sincronizar bitmap en disco ----------
+    if (msync(map, tam_bytes, MS_SYNC) != 0) {
+        log_error(storage_log, "msync bitmap falló (errno=%d)", errno);
+    } else {
+        log_info(storage_log, "Bitmap msync OK");
+    }
+
+    // cleanup mmap
+    bitarray_destroy(bitmap);
+    munmap(map, tam_bytes);
+    close(fd_bitmap);
+
+    // ---------- borrar directorio tag (lo que quede) ----------
+    char cmd[PATH_MAX + 32];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s", path_tag);
+    int sysr = system(cmd);
+    if (sysr != 0) {
+        log_warning(storage_log, "rm -rf %s devolvió %d", path_tag, sysr);
+    }
+
+    log_info(storage_log, "Tag %s:%s eliminado correctamente", nombre_file, tag);
+
+    if (fd_worker > 0) {
+        char respuesta[128];
+        snprintf(respuesta, sizeof(respuesta), "TAG_ELIMINADO_OK %s:%s", nombre_file, tag);
+        send(fd_worker, respuesta, strlen(respuesta)+1, 0);
+    }
+
+    config_destroy(hash_index);
+}
+
+
+
+
+void dump_bitmap() {
+    int cant_bits = bitarray_get_max_bit(bitarray);
+
+    log_info(storage_log, "--- BITMAP (bit por bit) ---");
+
+    for (int i = 0; i < cant_bits; i++) {
+        int v = bitarray_test_bit(bitarray, i);
+        log_info(storage_log, "BLOCK %-4d : %d", i, v);
+    }
+
+    log_info(storage_log, "----------------------------");
 }

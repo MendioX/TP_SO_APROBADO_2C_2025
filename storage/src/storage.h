@@ -15,7 +15,7 @@
 #include <commons/config.h>
 #include <fcntl.h>
 #include <unistd.h>
-
+#include <commons/collections/dictionary.h>
 #include <dirent.h>
 
 extern char* PUERTO_ESCUCHA;
@@ -101,5 +101,9 @@ void update_metadata(char* nombre_file, char* tag, int tamanio, char* estado) ;
 void enviar_bloque_logico_worker(char* nombre_file, char* tag, int bloque_logico, int fd_worker);
 
 bool guardar_contenido_del_bloque( char* nombre_file, char* tag,char* contenido,  int bloque_logico, int fd_worker);
+
+void eliminar_tag(char* nombre_file, char* tag, int fd_worker);
+
+void dump_bitmap() ;
 
 #endif
