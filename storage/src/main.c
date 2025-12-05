@@ -112,6 +112,9 @@ int main(int argc, char *argv[])
 	 eliminar_tag("OST_NFSMW", "V1", 90);
 
 	create("OST_NFSMW", "V1");
+    	guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage1",  3, 90); 
+        guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage2",  5, 90); 
+         update_metadata("OST_NFSMW", "V1", -1, "WORK_IN_PROGRESS"); // con -1 decimos que no se toca el dato
 
 
 	 dump_bitmap(); 
@@ -1739,13 +1742,13 @@ void eliminar_tag(char* nombre_file , char* tag , int fd_worker)
 				// config_remove_property(hash_index, hash);
 				// hash_index_modificado = true;
 
-            // opcional: eliminar archivo físico del disco
-            if (unlink(path_test) == 0) {
-                log_info(storage_log, "Archivo físico %s eliminado del disco", path_test);
-            } else {
-                // si no se pudo eliminar, lo dejamos (pero bitmap está liberado)
-                log_warning(storage_log, "No se pudo eliminar archivo físico %s (errno=%d)", path_test, errno);
-            }
+                // // opcional: eliminar archivo físico del disco
+                // if (unlink(path_test) == 0) {
+                //     log_info(storage_log, "Archivo físico %s eliminado del disco", path_test);
+                // } else {
+                //     // si no se pudo eliminar, lo dejamos (pero bitmap está liberado)
+                //     log_warning(storage_log, "No se pudo eliminar archivo físico %s (errno=%d)", path_test, errno);
+                // }
         } else {
             log_info(storage_log, "Bloque físico %d sigue compartido (nlink=%ld) -> no se libera", bloque_fisico, (long)st.st_nlink);
         }
