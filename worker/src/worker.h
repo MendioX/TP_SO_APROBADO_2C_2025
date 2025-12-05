@@ -14,6 +14,7 @@ extern int lineaActual; //Por si me desaloja master, le paso la linea en la q qu
 extern bool interrumpido; //Para saber si master me interrumpe la query porque me desaloja
 extern bool desalojado; //Para tener en cuenta antes de ejecutar instruccion
 extern bool ejecutando; //Solamente puedo ejecutar una Query por worker
+extern bool errorDeQuery;
 //----Usados para loguear
 extern char* loguearIDQuery; //Usado por comodidad para los logs
 extern char* fileVictima; 

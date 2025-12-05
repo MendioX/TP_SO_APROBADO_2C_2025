@@ -19,6 +19,7 @@ int lineaActual = 0;
 char* fileVictima = NULL;
 char* tagVictima = NULL;
 int pagVictima = -1;
+bool errorDeQuery = false;
 
 
 void* queryControl(void* nombreQuery);
@@ -131,6 +132,13 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
     enviar_struct(msg, fd_storage); //Lo mandamos
     pagina->modificada = false; //ya lo flusheamos, cambiamos el bit de modificado
 
+    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+    if(recibido->response == ERROR){
+        errorDeQuery = true;
+        log_info(worker_log, "%s", recibido->text);
+        ejecutarEND();
+    }
+
     free(msg);
 
 }
@@ -153,7 +161,6 @@ void flushearArchivo(file_en_memoria* archivo){
 void ejecutarCREATE(struct MyStructureMessage* msg){
     //Le mando a storage que se tiene que crear un file con nombre y tag:
     enviar_struct(msg, fd_storage);
-
     /*/Creo una tabla de paginas vacía para ese file:tag
     file_en_memoria* archivo = malloc(sizeof(file_en_memoria));
     archivo->file = string_duplicate(msg->query_name);
@@ -165,120 +172,200 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
     MAL, como es bajo demanda ni tienen que estar en realidad, lo mismo pasa con tag.
     La tabla de paginas aparecerá cuando haya que buscar alguna pagina de un file con obtenerPagina().
     */
+   struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+    if(recibido->response == ERROR){
+        errorDeQuery = true;
+        log_info(worker_log, "%s", recibido->text);
+        ejecutarEND();
+    }
+
    log_info(worker_log, "## Query <%d>: - Instrucción realizada: <CREATE>", loguearIDQuery);
-    if(interrumpido == true) ejecutarEND();
+    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarTRUNCATE(struct MyStructureMessage* msg){
     //Nuevamente se le manda un msg a storage, no se aclara que sucede si el tamaño no es multiplo del bloque (worker no se encarga de eso supongo)
     enviar_struct(msg, fd_storage);
     
+    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+    if(recibido->response == ERROR){
+        errorDeQuery = true;
+        log_info(worker_log, "%s", recibido->text);
+        ejecutarEND();
+    }
+
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <TRUNCATE>", loguearIDQuery);
-    if(interrumpido == true) ejecutarEND();
+
+    
+    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
+
+#include "worker.h"
 
 void ejecutarWRITE(struct MyStructureMessage* msg){
     //Igual que en READ, hay que buscar primero si ya tenemos el FILE TAG en memoria, para eso obtenemos el n° de pagina y el offset a partir del cual se quiere escribir
 
-    int nro_pagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
-    int offset = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
-    
-    pagina* pag = obtenerPagina(msg->query_name, msg->INFOWorkerStorage.tag, nro_pagina);
-    if (!pag){
-        printf("Error al cargar página %d", nro_pagina);
+    int numPagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
+    int offsetpagina = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
+    int tamañoRestanteDelTexto = strlen(msg->INFOWorkerStorage.contenido);
+    int offsetTexto = 0;
+    bool primeraIteracion = true;
+   
+   tamañoRestanteDelTexto = strlen(msg->INFOWorkerStorage.contenido);
+
+    while(tamañoRestanteDelTexto > 0){
+        pagina* pag = obtenerPagina(msg->query_name, msg->INFOWorkerStorage.tag, numPagina);
+        if (!pag){
+            printf("Error al cargar página %d", numPagina);
+        }
+
+        
+        //Escribir la memoria--------------------------------------------------------------------
+        int cantidadAEscribir;
+        //Uso memcpy por ahora (No se si puede haber conflicto segun lo que haya en archivoQuery)
+        if(primeraIteracion){
+            cantidadAEscribir = MEMORIA->tamanioPagina - offsetpagina;
+        }else if(tamañoRestanteDelTexto > MEMORIA->tamanioPagina){
+            cantidadAEscribir = MEMORIA->tamanioPagina;
+        }else cantidadAEscribir = tamañoRestanteDelTexto;
+        
+        memcpy(MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offsetpagina, msg->INFOWorkerStorage.contenido + offsetTexto, cantidadAEscribir);
+        
+
+        //Para loguear esto voy a tener que hacer un string sino el %s y %d rompen (No son memoria dinamica asi que se liberan solos cuando termina la funcion)
+        char contenidoEscrito[cantidadAEscribir + 1];
+        memcpy(contenidoEscrito, (char*)MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina) + offsetpagina, cantidadAEscribir);
+        contenidoEscrito[cantidadAEscribir] = '\0';
+        int direccionFisica = pag->marco * MEMORIA->tamanioPagina +offsetpagina;
+
+        
+        log_info(worker_log, "## Query <%d>: Acción: <ESCRIBIR> - Dirección Física: <%d> - Valor: <%s>", loguearIDQuery, direccionFisica, contenidoEscrito);
+
+        //Aplicar retardo de memoria
+        usleep(RETARDO_MEMORIA);
+
+        //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK
+
+        pag->modificada = true;
+        pag->bitUso = 1;
+        
+
+        //Si se llego hasta aca y sobra texto a copiar quedan pags por llenar, pasan las siguientes cosas:
+        //el offset en la pag pasa a ser 0, el numero de pagina aumenta, aparece un offset en el texto a copiar 
+        numPagina++;
+        primeraIteracion = false;
+        offsetTexto = offsetTexto + cantidadAEscribir;
+        offsetpagina = 0;
+        tamañoRestanteDelTexto = tamañoRestanteDelTexto-cantidadAEscribir;//Este solamente por si llega a la ultima pagina y quedo un cachito de texto      
     }
 
-     
-    //Escribir la memoria
-    //Uso memcpy por ahora (No se si puede haber conflicto segun lo que haya en archivoQuery)
-    memcpy(MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, msg->INFOWorkerStorage.contenido, strlen(msg->INFOWorkerStorage.contenido));
-
-    //Para loguear esto voy a tener que hacer un string sino el %s y %d rompen (No son memoria dinamica asi que se liberan solos cuando termina la funcion)
-    char contenidoEscrito[strlen(msg->INFOWorkerStorage.contenido) + 1];
-    memcpy(contenidoEscrito, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, strlen(msg->INFOWorkerStorage.contenido));
-    contenidoEscrito[strlen(msg->INFOWorkerStorage.contenido)] = '\0';
-
-    int direccionFisica = pag->marco * MEMORIA->tamanioPagina +offset;
-
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <WRITE>", loguearIDQuery);
-    log_info(worker_log, "## Query <%d>: Acción: <ESCRIBIR> - Dirección Física: <%d> - Valor: <%s>", loguearIDQuery, direccionFisica, contenidoEscrito);
-
-    //Aplicar retardo de memoria
-    usleep(RETARDO_MEMORIA);
-
-    //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK
-
-    pag->modificada = true;
-    pag->bitUso = 1;
-
     
-    if(interrumpido == true) ejecutarEND();
+    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarREAD(struct MyStructureMessage* msg){
-    // Tiene que buscar el archivo en la lista de filesactivos para saber si esta la pagina que quiero leer, si no esta va a tirar pagefault
+    int numPagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
+    int offsetpagina = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
+    int offsetLectura = 0;
+    bool primeraIteracion = true;
+    int LecturaRestante = msg->INFOWorkerStorage.tamanio;
 
-    //Obtenemos el n° pag para ir a buscarlo a la memoria
-    int nro_pagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
-    int offset = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
-    
-    pagina* pag = obtenerPagina(msg->query_name, msg->INFOWorkerStorage.tag, nro_pagina);
-    if (!pag){
-        printf("Error al cargar página %d", nro_pagina);
-    }
-
-    //Como se leyó, fue usada, cambio el bitUSO
-    pag->bitUso = 1;
-    
     //Creo el msj para master
     struct MyStructureMessage* msg1 = crear_mensaje(); //Para enviarle a master lo leido
     msg1->message_code = COD_1;
+    
+    char* MemoriaLeida = malloc(msg->INFOWorkerStorage.tamanio+1);
 
-    // Leer de la memoria
-    void* memoriaLeida = malloc(msg->INFOWorkerStorage.tamanio);
-    memcpy(memoriaLeida, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+ offset, msg->INFOWorkerStorage.tamanio);
-    msg1->INFOWorkerStorage.contenido = memoriaLeida;
-    // Aplicar retardo de memoria
-    usleep(RETARDO_MEMORIA);
+    while(LecturaRestante>0){
+        // Tiene que buscar el archivo en la lista de filesactivos para saber si esta las paginas que quiero leer, si no esta va a tirar pagefault
+        
+        pagina* pag = obtenerPagina(msg->query_name, msg->INFOWorkerStorage.tag, numPagina);
+        if (!pag){
+            printf("Error al cargar página %d", numPagina);
+        }
 
+        //Como se leyó, fue usada, cambio el bitUSO
+        pag->bitUso = 1;
+        
+        
 
-    //Igual que en WRITE, para loguear esto voy a tener que hacer un string sino el %s y %d rompen (No son memoria dinamica asi que se liberan solos cuando termina la funcion)
-    char contenidoLeido[msg->INFOWorkerStorage.tamanio + 1];
-    memcpy(contenidoLeido, MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina)+offset, msg->INFOWorkerStorage.tamanio);
-    contenidoLeido[msg->INFOWorkerStorage.tamanio] = '\0';
+        int cantidadALeer;
+        if(primeraIteracion){
+            cantidadALeer = MEMORIA->tamanioPagina - offsetpagina;
+            if(cantidadALeer > msg->INFOWorkerStorage.tamanio) cantidadALeer = LecturaRestante;
+        }else if(LecturaRestante > MEMORIA->tamanioPagina){
+            cantidadALeer = MEMORIA->tamanioPagina;
+        }else cantidadALeer = LecturaRestante;
 
-    int direccionFisica = pag->marco * MEMORIA->tamanioPagina +offset;
+        // Leer de la memoria
+        char contenidoLeido[cantidadALeer + 1];
+        memcpy(contenidoLeido, (char*)MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina) + offsetpagina, cantidadALeer);
+        memcpy(MemoriaLeida + offsetLectura, contenidoLeido, cantidadALeer);
+        contenidoLeido[cantidadALeer] = '\0';
+    
+        
+        int direccionFisica = pag->marco * MEMORIA->tamanioPagina +offsetpagina;
+        log_info(worker_log,"Query <%d>: Acción: <LEER> - Dirección Física: <%d> - Valor: <%s>", loguearIDQuery, direccionFisica, contenidoLeido);
 
-    log_info(worker_log, "## Query <%d>: - Instrucción realizada: <READ>", loguearIDQuery);
-    log_info(worker_log,"Query <%d>: Acción: <LEER> - Dirección Física: <%d> - Valor: <%s>", loguearIDQuery, direccionFisica, contenidoLeido);
+        // Aplicar retardo de memoria
+        usleep(RETARDO_MEMORIA);
+
+        //Si se llego hasta aca y sobra texto a copiar quedan pags por llenar, pasan las siguientes cosas:
+        //el offset en la pag pasa a ser 0, el numero de pagina aumenta, aparece un offset en el texto a copiar 
+        numPagina++;
+        primeraIteracion = false;
+        offsetLectura = offsetLectura + cantidadALeer;
+        offsetpagina = 0;
+        LecturaRestante = LecturaRestante - cantidadALeer;//Este solamente por si llega a la ultima pagina y quedo un cachito de texto      
+    }
+
+    MemoriaLeida[msg->INFOWorkerStorage.tamanio] = '\0';
+    msg1->INFOWorkerStorage.contenido = MemoriaLeida;
     
     //Enviar los datos al Master
     enviar_struct(msg1, fd_master);
-    free(msg1->INFOWorkerStorage.contenido);
-    free(msg1);
 
-    
-    if(interrumpido == true) ejecutarEND();
+    free(MemoriaLeida);
+
+    log_info(worker_log, "## Query <%d>: - Instrucción realizada: <READ>", loguearIDQuery);
+
+    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarTAG(struct MyStructureMessage* msg){
     //Mandamos a storage para que sepa que tiene que crear ese nuevo file:tag
     enviar_struct(msg, fd_storage);
 
+    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+    if(recibido->response == ERROR){
+        errorDeQuery = true;
+        log_info(worker_log, "%s", recibido->text);
+        ejecutarEND();
+    }
+
     //No hay que hacer nada mas desde worker porque si creamos una tabla de paginas desde ya, dejaria de ser bajo demanda
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <TAG>", loguearIDQuery);
-    if(interrumpido == true) ejecutarEND();
+
+    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarCOMMIT(struct MyStructureMessage* msg){
     //Le enviamos a storage el mensaje
     enviar_struct(msg, fd_storage);
 
+    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+    if(recibido->response == ERROR){
+        errorDeQuery = true;
+        log_info(worker_log, "%s", recibido->text);
+        ejecutarEND();
+    }
+
     //Como no se haran mas cambios podemos eliminar el file:tag de memoria
     ejecutarDELETE(msg); //Aca como instruccion == COMMIT no se le va a mandar una instruccion de borrar file:tag a storage
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <COMMIT>", loguearIDQuery);
-    if(interrumpido == true) ejecutarEND();
+    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarFLUSH(struct MyStructureMessage* msg){
@@ -293,7 +380,7 @@ void ejecutarFLUSH(struct MyStructureMessage* msg){
     }
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <FLUSH>", loguearIDQuery);
-    if(interrumpido == true) ejecutarEND();
+    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarDELETE(struct MyStructureMessage* msg){
@@ -302,6 +389,14 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
     if(msg->INFOWorkerStorage.instruccion == DELETE){ //Este if lo agregué para poder llamar a la funcion en ejecutarCOMMIT sin que le pida a storage borrarlo
         enviar_struct(msg, fd_storage);
     }
+
+    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+    if(recibido->response == ERROR){
+        errorDeQuery = true;
+        log_info(worker_log, "%s", recibido->text);
+        ejecutarEND();
+    }
+
     //Ahora eliminamos todas sus pags activas de memoria interna
     //Busco donde esta ese file y tag en memoria (Extraído de ejecutarFlush)
     for (int i = 0; i < list_size(MEMORIA->filesActivos); i++){
@@ -330,10 +425,23 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
     }
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <DELETE>", loguearIDQuery);
-    if(interrumpido == true) ejecutarEND();
+
+    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarEND(){
+    //Si termina porque la query rompio el programa directamente mando un END QUERY a master y no flusheo nada.
+    if(errorDeQuery == true){
+        struct MyStructureMessage* msg = crear_mensaje();
+        msg->message_code = COD_2; //Si termino porque fue desalojada le mando COD_2 (no se si sirve esta diferenciacion)
+        msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
+        desalojado = true;
+        msg->request = END_QUERY;
+        enviar_struct(msg, fd_master);
+        ejecutando = false;
+        return;
+    }
+
     //Termina el archivoQuery, hay que hacer flush de todo lo que tenga modificado = true
     //Esta instruccion es agarrar todos los file tag que tengo en memoria y que tienen en cada pagina modificado = true para bajar esos cambios a disco (mandarselos a storage basicamente)
     //Para hacer esto voy a usar la lista de filesActivos que tengo en memoria, y recorrer cada pagina a ver si fue modificada
@@ -354,7 +462,7 @@ void ejecutarEND(){
         desalojado = true;
         log_info(worker_log, "## Query <%d>: Desalojada por pedido del Master", loguearIDQuery);
     }
-    msg->request = END_QUERY;
+    
     enviar_struct(msg, fd_master);
     free (msg);
     ejecutando = false;

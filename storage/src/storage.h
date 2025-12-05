@@ -27,6 +27,7 @@ extern t_log* storage_log ;
 extern int fd_server;
 extern char* archivo_config;
 
+extern bool errorDeQuery;
 
 void iniciar_config();
 

@@ -300,16 +300,24 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //Primero le mando msj diciendole q necesito la pagina numero tanto del file tag
     struct MyStructureMessage* msg = crear_mensaje();
     msg->message_code = COD_2; //Voy a usar COD_2 para decirle que necesito una pagina
+    msg->request = PAGE_FAULT;
+    msg->INFOWorkerStorage.instruccion = WRITE; 
     msg->query_id = loguearIDQuery;
     msg->query_name = file;
     msg->INFOWorkerStorage.tag = tag;
     msg->INFOWorkerStorage.direccion = numeropagina;
 
     enviar_struct(msg, fd_storage);
-    msg = recibir_struct(fd_storage);
+    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+
+    if(recibido->response == ERROR){
+        errorDeQuery = true;
+        log_info(worker_log, "%s", recibido->text);
+        ejecutarEND();
+    }
 
     //Ya recibi un struct con la pagina que necesitaba y su contenido, tengo que meter el contenido en el malloc de memoria y asociar la pagina al file
-    memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), msg->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
+    memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), recibido->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
     usleep(RETARDO_MEMORIA);
 
     pagina* pag = malloc(sizeof(pagina));
@@ -338,6 +346,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     MEMORIA->bitmap[marcolibre] = 1;
 
     free(msg);
+    free(recibido);
     
     sem_post(&semaforo_memoria);
 
