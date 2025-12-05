@@ -105,7 +105,7 @@ int main(int argc, char *argv[])
 
 	update_metadata("OST_NFSMW", "V1", -1, "WORK_IN_PROGRESS"); // con -1 decimos que no se toca el dato
     
-    // copy_tag("OST_NFSMW", "V2","FILE_TEST","TAG_TEST");
+     copy_tag("OST_NFSMW", "V2","FILE_TEST","TAG_TEST");
 
 	 dump_bitmap(); 
 	
@@ -1793,9 +1793,6 @@ void eliminar_tag(char* nombre_file , char* tag , int fd_worker)
 }
 
 
-
-
-
 void copy_tag(char* nombre_file_origen, char* tag_origen, char* nombre_file_destino, char* tag_destino)
 {
     // 1) Validación de origen
@@ -1870,13 +1867,23 @@ void copy_tag(char* nombre_file_origen, char* tag_origen, char* nombre_file_dest
     char* dir_log_src = generar_path_logical(nombre_file_origen, tag_origen);
     char* dir_log_dst = generar_path_logical(nombre_file_destino, tag_destino);
     char* dir_phisical = generar_path_phisical();
+    
+    log_info(storage_log, "COPY_TAG: Creando carpeta logical_blocks destino si no existe...");
+    if (mkdir(dir_log_dst, 0777) != 0 && errno != EEXIST) {
+    log_error(storage_log,
+              "COPY_TAG: Error creando directorio %s",
+              dir_log_dst);
+    // free(dir_log_dst);
+    return;
+}
+
     for (int i = 0; bloques[i] != NULL; i++) {
-          log_info(storage_log, "bloques[%d] = %d   |  %s" , i , bloques[i] ,  bloques[i]);
+        
         char src_phisical[PATH_MAX];
-        sprintf(src_phisical, "%s/block%04d.dat", dir_phisical, atoi(bloques[i])); //fisico
+        sprintf(src_phisical, "%s/block%04d.dat", dir_phisical, atoi(bloques[i])); //fisico block0000.dat contenido del indece i
 
         char dst_log[PATH_MAX];
-        sprintf(dst_log, "%s/%06d.dat", dir_log_dst, i);
+        sprintf(dst_log, "%s/%06d.dat", dir_log_dst, i); // bloque logico indice
 
         // Crear hardlink
         if (link(src_phisical, dst_log) != 0) { //link bloque fisico
