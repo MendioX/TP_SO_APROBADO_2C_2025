@@ -11,7 +11,7 @@ char *PATH_SCRIPTS = NULL;
 char *LOG_LEVEL = NULL;
 
 int programCounter = 0;
-char* loguearIDQuery = NULL;
+int loguearIDQuery ;
 bool ejecutando = false;
 bool interrumpido = false;
 bool desalojado = false;
@@ -22,12 +22,15 @@ int pagVictima = -1;
 bool errorDeQuery = false;
 
 
-void* queryControl(void* nombreQuery);
+void* queryControl(void* arg);
 
 void iniciar_config()
 {
 
     t_config *worker_config = config_create(string_from_format("configs/%s.cfg", modulo_config));
+
+   // t_config *worker_config = config_create("/home/utnso/tp-2025-2c-KernelPanic/worker/configs/worker1.cfg");
+
 
     if (worker_config == NULL)
     {
@@ -56,8 +59,6 @@ void *worker_main() {
 
     while (true)
     {
-        
-
 
         int cod_op= recibir_operacion(fd_master);
 
@@ -71,13 +72,12 @@ void *worker_main() {
             struct MyStructureMessage* recibido = recibir_struct(fd_master);
             struct MyStructureMessage* copia = malloc(sizeof(struct MyStructureMessage));
             memcpy(copia, recibido, sizeof(struct MyStructureMessage));
-            pthread_t ejecucion_mock;
-            pthread_create(&ejecucion_mock, NULL, queryControl_mock, (void*)copia);
-            pthread_detach(ejecucion_mock);
-            break;
+                // pthread_t ejecucion_mock;
+                // pthread_create(&ejecucion_mock, NULL, queryControl_mock, (void*)copia);
+                // pthread_detach(ejecucion_mock);
+                // break;
             //end mock
 
-            int programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
 
             if (recibido->modulo_name == MASTER)
             {
@@ -86,8 +86,9 @@ void *worker_main() {
                   
 
                     if(ejecutando == false){
+                        programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
                         loguearIDQuery = recibido->query_id;
-                        pthread_create(&hiloEjecucion, NULL, queryControl, (void*)recibido->query_name);
+                        pthread_create(&hiloEjecucion, NULL, queryControl, (void*)copia);
                         pthread_detach(hiloEjecucion);
                         free(recibido);
                     } else {
@@ -458,6 +459,7 @@ void ejecutarEND(){
     msg->message_code = COD_1; //Si termino realmente porque llego al final del archivo le mando COD_1
     if(interrumpido == true){
         msg->message_code = COD_2; //Si termino porque fue desalojada le mando COD_2 (no se si sirve esta diferenciacion)
+         msg->request = INTERRUPT;
         msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
         desalojado = true;
         log_info(worker_log, "## Query <%d>: Desalojada por pedido del Master", loguearIDQuery);
@@ -538,7 +540,8 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
     return msg;
 }
 
-void* queryControl(void* nombreQuery){ 
+void* queryControl(void* arg){ 
+    struct MyStructureMessage* msj_exec = (struct MyStructureMessage*)arg;
     ejecutando = true;
     
     /*NO LO PUDE HACER FUNCIONAR CON ESTO
@@ -550,11 +553,11 @@ void* queryControl(void* nombreQuery){
     string_append(&nuevoPath, pcString);
     string_append(&nuevoPath, ".ins");*/
 
-    int pc = 1;
+    int pc = msj_exec->query_pc; // si es primera vez viene en 0 si no viene donde se quedó.
     char* pcString = string_itoa(pc);
     char* nuevoPath = string_duplicate(PATH_SCRIPTS);
     string_append(&nuevoPath, "/");
-    string_append(&nuevoPath, nombreQuery);
+    string_append(&nuevoPath, msj_exec->query_name);
 
     log_info(worker_log, "## Query <%d>: Se recibe la Query. El path de operaciones es: <%s>", loguearIDQuery, nuevoPath);
 
@@ -575,11 +578,11 @@ void* queryControl(void* nombreQuery){
     printf("Archivo abierto exitosamente!\n");
     fflush(stdout);
 
-    struct MyStructureMessage* msg;
+    struct MyStructureMessage* msg = crear_mensaje();
 
     while (fgets(buffer, sizeof(buffer), f)) {
         
-        if(desalojado == true) return NULL;
+        // if(desalojado == true) return NULL;
         
         msg = leerInstruccion(buffer); //devuelve msg para guardar la info que lee la funcion en algun lado y poder meterle todo al switch directo. Además como es posible que le mandemos esa info a storage puede servir
         //Ya esta toda la información necesaria guardada en la estructura msg.
@@ -623,6 +626,7 @@ void* queryControl(void* nombreQuery){
     free(pcString);
     //free(MEMORIA->Memoria);
     //free(MEMORIA);
+     free(msj_exec);
     return NULL;
 }
 
@@ -734,12 +738,12 @@ struct MyStructureMessage* copia = (struct MyStructureMessage*)arg;
         break;
 
     case INTERRUPT:
-                    interrumpido == true;
+                    interrumpido = true;
                      log_info(worker_log, "Llego una interrupcion.");
         break;
 
     case INTERRUPT_DISCONNECT_QUERY:
-                    interrumpido == true;
+                    interrumpido = true;
                     log_info(worker_log, "Llego una interrupcion. Se murió un query control.");
         break;
 

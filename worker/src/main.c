@@ -34,10 +34,11 @@ int main(int argc, char* argv[]) {
 
 
     iniciar_config();
+    inicializarMemoriaInterna();
+    fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
 
-    fd_master = crear_conexion(IP_MASTER , PUERTO_MASTER);
-    // fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
-
+     fd_master = crear_conexion(IP_MASTER , PUERTO_MASTER);
+    
 
     struct MyStructureMessage* msg = crear_mensaje();
 
@@ -52,8 +53,9 @@ int main(int argc, char* argv[]) {
     enviar_struct(msg,fd_master);
 
     //Cuando hacen handshake con storage debe recibir un tamaño de página que va a utilizar la memoria interna.
-        // enviar_struct(msg,fd_storage);
+    enviar_struct(msg,fd_storage);
 
+    MEMORIA->tamanioPagina = 16;
         // int cod_op = recibir_operacion(fd_storage);
         // if (cod_op == PAQUETE)
         // {

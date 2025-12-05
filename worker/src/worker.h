@@ -16,7 +16,7 @@ extern bool desalojado; //Para tener en cuenta antes de ejecutar instruccion
 extern bool ejecutando; //Solamente puedo ejecutar una Query por worker
 extern bool errorDeQuery;
 //----Usados para loguear
-extern char* loguearIDQuery; //Usado por comodidad para los logs
+extern int loguearIDQuery; //Usado por comodidad para los logs
 extern char* fileVictima; 
 extern char* tagVictima; //Necesario guardarlos para loguear
 extern int pagVictima;

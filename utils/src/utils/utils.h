@@ -84,6 +84,7 @@ typedef enum
     INTERRUPT,
     INTERRUPT_DISCONNECT_QUERY,
     ERROR_WORKER,
+    PAGE_FAULT,
     
     
 }REQUEST;
