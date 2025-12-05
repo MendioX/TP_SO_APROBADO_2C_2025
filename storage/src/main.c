@@ -73,7 +73,7 @@ int main(int argc, char *argv[])
 		iniciar_fz_existente();
 	}
 
-	dump_bitmap(); 
+	// dump_bitmap(); 
 
 	if (existe_file_tag("OST_NFSMW", "V1"))
 	{
@@ -104,15 +104,17 @@ int main(int argc, char *argv[])
 	guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage2",  10, 90); 
 
 	update_metadata("OST_NFSMW", "V1", -1, "WORK_IN_PROGRESS"); // con -1 decimos que no se toca el dato
-	
-	dump_bitmap(); 
+    
+    copy_tag("OST_NFSMW", "V2","FILE_TEST","TAG_TEST");
+
+	// dump_bitmap(); 
 	
 	eliminar_tag("OST_NFSMW", "V1", 90);
 
 	create("OST_NFSMW", "V1");
 
 
-	dump_bitmap(); 
+	// dump_bitmap(); 
 
 	pthread_t server;
 
@@ -1270,7 +1272,7 @@ void update_metadata(char* nombre_file, char* tag, int tamanio, char* estado)
     // 7) Construir string BLOCKS=[x,y,z]
     // -------------------------------
     char bloques_str[4096];
-    strcpy(bloques_str, "BLOCKS=[");
+    strcpy(bloques_str, "[");
 
     for (int i = 0; i < total_logicos; i++) {
         char tmp[32];
@@ -1897,4 +1899,177 @@ void dump_bitmap() {
     }
 
     log_info(storage_log, "----------------------------");
+}
+
+
+void copy_tag(char* nombre_file_origen, char* tag_origen, char* nombre_file_destino, char* tag_destino)
+{
+    // 1) Validación de origen
+    if (!existe_file_tag(nombre_file_origen, tag_origen)) {
+        log_error(storage_log,
+                "COPY_TAG: El origen %s:%s no existe. Abortando.",
+                nombre_file_origen, tag_origen);
+        return;
+    }
+
+    // 2) Si el destino existe -> eliminar
+    if (existe_file_tag(nombre_file_destino, tag_destino)) {
+        log_info(storage_log,
+                 "COPY_TAG: El destino %s:%s ya existe. Eliminándolo...",
+                 nombre_file_destino, tag_destino);
+
+        eliminar_tag(nombre_file_destino, tag_destino, 90);
+
+        if (existe_file_tag(nombre_file_destino, tag_destino)) {
+            log_error(storage_log,
+                      "COPY_TAG: Error al eliminar destino %s:%s",
+                      nombre_file_destino, tag_destino);
+            return;
+        }
+    }
+
+    // 3) Crear file:tag destino (estructura vacía)
+    create(nombre_file_destino, tag_destino);
+
+    if (!existe_file_tag(nombre_file_destino, tag_destino)) {
+        log_error(storage_log,
+                  "COPY_TAG: No se pudo crear el destino %s:%s",
+                  nombre_file_destino, tag_destino);
+        return;
+    }
+
+    // 4) Copiar metadata del origen al destino
+    char* path_meta_src = generar_path_metadata(nombre_file_origen, tag_origen);
+    char* path_meta_dst = generar_path_metadata(nombre_file_destino, tag_destino);
+
+    t_config* cfg_src = config_create(path_meta_src);
+    t_config* cfg_dst = config_create(path_meta_dst);
+
+    // copiar SIZE
+    int size = config_get_int_value(cfg_src, "TAMAÑO");
+    config_set_value(cfg_dst, "TAMAÑO", string_itoa(size));
+
+    // copiar bloques lógicos
+    char** bloques = config_get_array_value(cfg_src, "BLOCKS");
+
+    t_list* lista_bloques = list_create();
+    for (int i = 0; bloques[i] != NULL; i++) {
+        list_add(lista_bloques, strdup(bloques[i]));
+    }
+
+    // reescribir BLOCKS como array
+    char* array_str = generar_array_desde_lista(lista_bloques);
+    config_set_value(cfg_dst, "BLOCKS", array_str);
+
+    config_save(cfg_dst);
+    config_destroy(cfg_src);
+    config_destroy(cfg_dst);
+
+    free(path_meta_src);
+    free(path_meta_dst);
+    free(array_str);
+
+    // 5) Crear hardlinks de cada logical_block
+    log_info(storage_log,
+             "COPY_TAG: Creando hardlinks de bloques lógicos...");
+
+    char* dir_log_src = generar_path_logical(nombre_file_origen, tag_origen);
+    char* dir_log_dst = generar_path_logical(nombre_file_destino, tag_destino);
+
+    for (int i = 0; bloques[i] != NULL; i++) {
+
+        char src_log[PATH_MAX];
+        sprintf(src_log, "%s/%06d.dat", dir_log_src, i);
+
+        char dst_log[PATH_MAX];
+        sprintf(dst_log, "%s/%06d.dat", dir_log_dst, i);
+
+        // Crear hardlink
+        if (link(src_log, dst_log) != 0) {
+            log_error(storage_log,
+                      "COPY_TAG: Error creando hardlink %s -> %s",
+                      src_log, dst_log);
+        } else {
+            log_info(storage_log,
+                     "COPY_TAG: Hardlink creado %s -> %s",
+                     src_log, dst_log);
+        }
+    }
+
+    free(dir_log_src);
+    free(dir_log_dst);
+
+    // 6) Marcar en bitmap los bloques físicos usados: NO CAMBIA NADA
+    // Porque los bloques ya estaban marcados y solo se agregó un hardlink.
+    // Esto está perfecto.
+
+    // 7) Update final
+    update_metadata(nombre_file_destino, tag_destino, -1, "WORK_IN_PROGRESS");
+
+    log_info(storage_log,
+             "COPY_TAG: Finalizado correctamente %s:%s -> %s:%s",
+             nombre_file_origen, tag_origen,
+             nombre_file_destino, tag_destino);
+}
+
+
+
+
+ void retardo_operacion(){
+     usleep(RETARDO_OPERACION * 1000);
+
+ }
+
+ void retardo_acceso_bloque(){
+     usleep(RETARDO_ACCESO_BLOQUE * 1000);
+ }
+
+
+
+ char* generar_path_metadata(char* nombre_file, char* tag) {
+    char* path = malloc(PATH_MAX);
+
+    sprintf(path,
+        "%s/files/%s/%s/metadata.config",
+        PUNTO_MONTAJE,   // tu variable global del punto de montaje
+        nombre_file,
+        tag
+    );
+
+    return path;
+}
+
+
+char* generar_path_logical(char* nombre_file, char* tag) {
+    char* path = malloc(PATH_MAX);
+
+    sprintf(path,
+        "%s/files/%s/%s/logical_blocks",
+        PUNTO_MONTAJE,
+        nombre_file,
+        tag
+    );
+
+    return path;
+}
+
+
+
+char* generar_array_desde_lista(t_list* lista) {
+    char* buffer = malloc(4096);
+    buffer[0] = '\0';
+
+    strcat(buffer, "[");
+
+    for (int i = 0; i < list_size(lista); i++) {
+        char* elem = list_get(lista, i);
+        strcat(buffer, elem);
+
+        if (i < list_size(lista) - 1)
+            strcat(buffer, ",");
+    }
+
+    strcat(buffer, "]");
+
+    return buffer;  // debe liberarlo el caller
 }

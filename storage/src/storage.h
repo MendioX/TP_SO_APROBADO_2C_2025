@@ -106,4 +106,17 @@ void eliminar_tag(char* nombre_file, char* tag, int fd_worker);
 
 void dump_bitmap() ;
 
+void copy_tag(char* nombre_file_origen, char* tag_origen, char* nombre_file_destino, char* tag_destino);
+
+void retardo_operacion();
+
+void retardo_acceso_bloque();
+
+char* generar_array_desde_lista(t_list* lista);
+
+char* generar_path_logical(char* nombre_file, char* tag) ;
+
+ char* generar_path_metadata(char* nombre_file, char* tag);
+
+
 #endif
