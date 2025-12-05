@@ -31,6 +31,12 @@ extern t_log* storage_log ;
 extern int fd_server;
 extern char* archivo_config;
 
+extern t_bitarray *bitarray;
+extern char* bit_map_path_global;
+extern t_config *blocks_hash_index;
+
+
+
 
 void iniciar_config();
 
@@ -117,6 +123,8 @@ char* generar_array_desde_lista(t_list* lista);
 char* generar_path_logical(char* nombre_file, char* tag) ;
 
  char* generar_path_metadata(char* nombre_file, char* tag);
+
+ char* generar_path_phisical();
 
 
 #endif

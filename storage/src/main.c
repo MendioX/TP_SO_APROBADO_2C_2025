@@ -77,12 +77,12 @@ int main(int argc, char *argv[])
 
 	if (existe_file_tag("OST_NFSMW", "V1"))
 	{
-		op_truncate("OST_NFSMW", "V1", 8192);
-		update_metadata("OST_NFSMW", "V1", 8192, "WORK_IN_PROGRESS");
+		op_truncate("OST_NFSMW", "V1", 128);
+		update_metadata("OST_NFSMW", "V1", 128, "WORK_IN_PROGRESS");
 	}else{
 		create("OST_NFSMW", "V1");
-		op_truncate("OST_NFSMW", "V1", 8192);
-		update_metadata("OST_NFSMW", "V1", 8192, "WORK_IN_PROGRESS");
+		op_truncate("OST_NFSMW", "V1", 128);
+		update_metadata("OST_NFSMW", "V1", 128, "WORK_IN_PROGRESS");
 	}
 
 	create("OST_NFSMW", "V2");
@@ -95,26 +95,26 @@ int main(int argc, char *argv[])
 
 	enviar_bloque_logico_worker("OST_NFSMW", "V1", 1, 15); 
 
-	guardar_contenido_del_bloque( "OST_NFSMW", "V1","son_16_de_largo_",  7, 90); 
+	guardar_contenido_del_bloque( "OST_NFSMW", "V1","son_16_de_largo_",  2, 90); 
 	
-	guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage1",  8, 90); 
+	guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage1",  3, 90); 
 	
-	guardar_contenido_del_bloque( "OST_NFSMW", "V1","son_16_de_largo_",  9, 90);
+	guardar_contenido_del_bloque( "OST_NFSMW", "V1","son_16_de_largo_",  4, 90);
 	
-	guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage2",  10, 90); 
+	guardar_contenido_del_bloque( "OST_NFSMW", "V1","un_test_storage2",  5, 90); 
 
 	update_metadata("OST_NFSMW", "V1", -1, "WORK_IN_PROGRESS"); // con -1 decimos que no se toca el dato
     
-    copy_tag("OST_NFSMW", "V2","FILE_TEST","TAG_TEST");
+    // copy_tag("OST_NFSMW", "V2","FILE_TEST","TAG_TEST");
 
-	// dump_bitmap(); 
+	 dump_bitmap(); 
 	
-	eliminar_tag("OST_NFSMW", "V1", 90);
+	 eliminar_tag("OST_NFSMW", "V1", 90);
 
 	create("OST_NFSMW", "V1");
 
 
-	// dump_bitmap(); 
+	 dump_bitmap(); 
 
 	pthread_t server;
 
@@ -873,44 +873,7 @@ void create(char* file, char* tag)
 	
 	log_info(storage_log, "archivo de metadata creado");
 }
-/*TRUNCATE 
-Formato: TRUNCATE <NOMBRE_FILE>:<TAG> <TAMAÑO>
-La instrucción TRUNCATE solicitará al módulo Storage la modificación del tamaño del File y Tag indicados, 
-asignando el tamaño recibido por parámetro (deberá ser múltiplo del tamaño de bloque).
 
-*/
-
-// truncate(nombre_file, tag, tamanio);
-// {
-// 	int block_size = atoi(BLOCK_SIZE)
-// 	if((tamanio % block_size) == 0)
-// 	{
-//       int cant_bloques_nueva = (tamanio/block_size);
-
-// 	  if (cant_bloques_nueva)
-
-// 	}
-// }
-
-// es_multiplo_de_tamanio_bloque(un_num){
-// 	;
-// 	return (un_num % block_size == 0)
-// }
-
-
-//truncate_file_tag(nombre_file, tag, tamanio);
-
-//write(nombre_file, tag, direccion_base, contenido);
-
-//read(nombre_file, tag, direccion_base, tamanio);
-
-//tag(nom_file_orig, nom_tag_orig, nom_file_dest, nom_tag_dest);
-
-//commit(nombre_file, tag);
-
-//flush(nombre_file, tag);
-
-//delete(nombre_file, tag);
 
 
 
@@ -1086,65 +1049,9 @@ void op_truncate(char* nombre_file, char* tag, int tamanio) {
 
 
 
-bool existe_file_tag(char* nombre_archivo, char* tag) {
-
-    char path_file[PATH_MAX];
-    sprintf(path_file, "%s/files/%s", PUNTO_MONTAJE, nombre_archivo);
-
-    char path_tag[PATH_MAX];
-    sprintf(path_tag, "%s/%s", path_file, tag);
-
-    struct stat st;
-
-    // Verificar file (primer directorio)
-    if (stat(path_file, &st) != 0 || !S_ISDIR(st.st_mode)) {
-        log_info(storage_log, "No existe el directorio del file: %s", path_file);
-        return false;
-    }
-
-    // Verificar tag
-    if (stat(path_tag, &st) != 0 || !S_ISDIR(st.st_mode)) {
-        log_info(storage_log, "No existe el directorio del tag: %s", path_tag);
-        return false;
-    }
-
-    log_info(storage_log, "Validación exitosa: existe file/tag %s/%s", nombre_archivo, tag);
-    return true;
-}
 
 
 
-int detectar_bloque_fisico(const char* path_physical_base, struct stat* st_logical) {
-    struct stat st_physical;
-
-    for (int i = 0; ; i++) {
-
-        // Formato A: block0000.dat
-        char path_phys_A[PATH_MAX];
-        sprintf(path_phys_A, "%s/block%04d.dat", path_physical_base, i);
-
-        if (stat(path_phys_A, &st_physical) == 0) {
-            if (st_physical.st_ino == st_logical->st_ino)
-                return i;
-        }
-
-        // Formato B: 0000.dat
-        char path_phys_B[PATH_MAX];
-        sprintf(path_phys_B, "%s/%04d.dat", path_physical_base, i);
-
-        if (stat(path_phys_B, &st_physical) == 0) {
-            if (st_physical.st_ino == st_logical->st_ino)
-                return i;
-        }
-
-        // Si ambos formatos fallan, probablemente ya se listaron todos
-        if (stat(path_phys_A, &st_physical) != 0 &&
-            stat(path_phys_B, &st_physical) != 0)
-            break;
-    }
-
-    return -1;
-}
 
 
 void update_metadata(char* nombre_file, char* tag, int tamanio, char* estado)
@@ -1888,19 +1795,6 @@ void eliminar_tag(char* nombre_file , char* tag , int fd_worker)
 
 
 
-void dump_bitmap() {
-    int cant_bits = bitarray_get_max_bit(bitarray);
-
-    log_info(storage_log, "--- BITMAP (bit por bit) ---");
-
-    for (int i = 0; i < cant_bits; i++) {
-        int v = bitarray_test_bit(bitarray, i);
-        log_info(storage_log, "BLOCK %-4d : %d", i, v);
-    }
-
-    log_info(storage_log, "----------------------------");
-}
-
 
 void copy_tag(char* nombre_file_origen, char* tag_origen, char* nombre_file_destino, char* tag_destino)
 {
@@ -1975,29 +1869,30 @@ void copy_tag(char* nombre_file_origen, char* tag_origen, char* nombre_file_dest
 
     char* dir_log_src = generar_path_logical(nombre_file_origen, tag_origen);
     char* dir_log_dst = generar_path_logical(nombre_file_destino, tag_destino);
-
+    char* dir_phisical = generar_path_phisical();
     for (int i = 0; bloques[i] != NULL; i++) {
-
-        char src_log[PATH_MAX];
-        sprintf(src_log, "%s/%06d.dat", dir_log_src, i);
+          log_info(storage_log, "bloques[%d] = %d   |  %s" , i , bloques[i] ,  bloques[i]);
+        char src_phisical[PATH_MAX];
+        sprintf(src_phisical, "%s/block%04d.dat", dir_phisical, atoi(bloques[i])); //fisico
 
         char dst_log[PATH_MAX];
         sprintf(dst_log, "%s/%06d.dat", dir_log_dst, i);
 
         // Crear hardlink
-        if (link(src_log, dst_log) != 0) {
+        if (link(src_phisical, dst_log) != 0) { //link bloque fisico
             log_error(storage_log,
                       "COPY_TAG: Error creando hardlink %s -> %s",
-                      src_log, dst_log);
+                      src_phisical, dst_log);
         } else {
             log_info(storage_log,
                      "COPY_TAG: Hardlink creado %s -> %s",
-                     src_log, dst_log);
+                     src_phisical, dst_log);
         }
     }
 
     free(dir_log_src);
     free(dir_log_dst);
+    free(dir_phisical);
 
     // 6) Marcar en bitmap los bloques físicos usados: NO CAMBIA NADA
     // Porque los bloques ya estaban marcados y solo se agregó un hardlink.
@@ -2013,63 +1908,3 @@ void copy_tag(char* nombre_file_origen, char* tag_origen, char* nombre_file_dest
 }
 
 
-
-
- void retardo_operacion(){
-     usleep(RETARDO_OPERACION * 1000);
-
- }
-
- void retardo_acceso_bloque(){
-     usleep(RETARDO_ACCESO_BLOQUE * 1000);
- }
-
-
-
- char* generar_path_metadata(char* nombre_file, char* tag) {
-    char* path = malloc(PATH_MAX);
-
-    sprintf(path,
-        "%s/files/%s/%s/metadata.config",
-        PUNTO_MONTAJE,   // tu variable global del punto de montaje
-        nombre_file,
-        tag
-    );
-
-    return path;
-}
-
-
-char* generar_path_logical(char* nombre_file, char* tag) {
-    char* path = malloc(PATH_MAX);
-
-    sprintf(path,
-        "%s/files/%s/%s/logical_blocks",
-        PUNTO_MONTAJE,
-        nombre_file,
-        tag
-    );
-
-    return path;
-}
-
-
-
-char* generar_array_desde_lista(t_list* lista) {
-    char* buffer = malloc(4096);
-    buffer[0] = '\0';
-
-    strcat(buffer, "[");
-
-    for (int i = 0; i < list_size(lista); i++) {
-        char* elem = list_get(lista, i);
-        strcat(buffer, elem);
-
-        if (i < list_size(lista) - 1)
-            strcat(buffer, ",");
-    }
-
-    strcat(buffer, "]");
-
-    return buffer;  // debe liberarlo el caller
-}
