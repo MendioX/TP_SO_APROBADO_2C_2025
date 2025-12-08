@@ -36,7 +36,9 @@ extern char* bit_map_path_global;
 extern t_config *blocks_hash_index;
 
 
+void crear_punto_de_montaje();
 
+void eliminar_physical_blocks_anterior();
 
 void iniciar_config();
 
