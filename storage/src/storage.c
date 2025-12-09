@@ -140,7 +140,9 @@ char* generar_array_desde_lista(t_list* lista) {
 
 
 void dump_bitmap() {
-    int cant_bits = bitarray_get_max_bit(bitarray);
+    //int cant_bits = bitarray_get_max_bit(bitarray);
+
+    int cant_bits = 40;
 
     log_info(storage_log, "--- BITMAP (bit por bit) ---");
 
@@ -150,4 +152,54 @@ void dump_bitmap() {
     }
 
     log_info(storage_log, "----------------------------");
+}
+
+
+
+void rmdir_recursive(const char *path)
+{
+    char comando[1024];
+    snprintf(comando, sizeof(comando), "rm -rf '%s'", path);
+
+    int resultado = system(comando);
+    if (resultado != 0)
+    {
+        perror("Error al ejecutar rm -rf");
+        // return -1;
+    }
+    // return 0;
+}
+
+
+
+
+void eliminar_archivo(char *path)
+{
+    if (!existe_dir(path))
+    {
+        if (remove(path) == 0)
+        {
+            log_info(storage_log, "archivo %s fue eliminado correctamente\n", path);
+        }
+        else
+        {
+            log_info(storage_log, "archivo %s no se pudo eliminar correctamente\n", path);
+        }
+    }
+}
+
+void eliminar_carpeta(char *path)
+{
+    if (existe_dir(path))
+    {
+
+        if (rmdir(path) == 0)
+        {
+            log_info(storage_log, "carpeta %s fue eliminada correctamente\n", path);
+        }
+        else
+        {
+            log_info(storage_log, "carpeta %s no se pudo eliminar correctamente\n", path);
+        }
+    }
 }
