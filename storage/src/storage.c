@@ -203,3 +203,192 @@ void eliminar_carpeta(char *path)
         }
     }
 }
+
+// Inicializar el manager (llamar al arrancar el servidor)
+void mutex_manager_init(void) {
+    mutex_dict = dictionary_create();
+    if (pthread_mutex_init(&mutex_dict_lock, NULL) != 0) {
+        log_error(storage_log, "mutex_manager_init: pthread_mutex_init fallo");
+        // manejar error si querés abortar
+    }
+    log_info(storage_log, "mutex_manager_init: inicializado");
+}
+
+
+
+void mutex_manager_destroy(void) {
+    if (!mutex_dict) return;
+
+    pthread_mutex_lock(&mutex_dict_lock);
+
+    void _free_value(void* v) {
+        if (!v) return;
+        filetag_mutex_t* fm = (filetag_mutex_t*) v;
+        pthread_mutex_destroy(&fm->mutex);
+        free(fm);
+    }
+
+    dictionary_destroy_and_destroy_elements(mutex_dict, _free_value);
+    mutex_dict = NULL;
+
+    pthread_mutex_unlock(&mutex_dict_lock);
+    pthread_mutex_destroy(&mutex_dict_lock);
+
+    log_info(storage_log, "mutex_manager_destroy: destruido");
+}
+
+
+
+// Construye la key "FILE|TAG"
+static char* make_filetag_key(const char* file, const char* tag) {
+    // devuelve char* heap, caller debe free si no la pone en dictionary
+    char* k = string_from_format("%s|%s", file, tag);
+    return k;
+}
+
+
+// Obtener o crear el mutex para file:tag
+// Retorna pointer a filetag_mutex_t (NO duplicarlo). NO bloquearlo aquí.
+static filetag_mutex_t* _get_or_create_mutex_entry(const char* file, const char* tag) {
+    char* key = make_filetag_key(file, tag);
+
+    pthread_mutex_lock(&mutex_dict_lock);
+
+    if (dictionary_has_key(mutex_dict, key)) {
+        filetag_mutex_t* existing = dictionary_get(mutex_dict, key);
+        // dictionary almacena la key que pusimos; como vamos a reutilizar la key creada,
+        // no la insertamos y la liberamos aquí
+        free(key);
+        pthread_mutex_unlock(&mutex_dict_lock);
+        return existing;
+    }
+
+    // crear nueva entry
+    filetag_mutex_t* entry = malloc(sizeof(filetag_mutex_t));
+    if (!entry) {
+        log_error(storage_log, "get_or_create_mutex: malloc fallo");
+        free(key);
+        pthread_mutex_unlock(&mutex_dict_lock);
+        return NULL;
+    }
+
+    if (pthread_mutex_init(&entry->mutex, NULL) != 0) {
+        log_error(storage_log, "get_or_create_mutex: pthread_mutex_init fallo");
+        free(entry);
+        free(key);
+        pthread_mutex_unlock(&mutex_dict_lock);
+        return NULL;
+    }
+
+    // insertar en dictionary: la key la dejamos (no la liberamos), dictionary no copia la string
+    dictionary_put(mutex_dict, key, entry);
+
+    pthread_mutex_unlock(&mutex_dict_lock);
+    log_info(storage_log, "get_or_create_mutex: creado mutex para %s", key);
+    return entry;
+}
+
+
+
+int lock_file_tag(const char* file, const char* tag) {
+    filetag_mutex_t* entry = _get_or_create_mutex_entry(file, tag);
+    if (!entry) return -1;
+    if (pthread_mutex_lock(&entry->mutex) != 0) {
+        log_error(storage_log, "lock_file_tag: pthread_mutex_lock fallo para %s|%s", file, tag);
+        return -1;
+    }
+    // opcional: log_info(storage_log, "lock_file_tag: locked %s|%s", file, tag);
+    return 0;
+}
+
+
+// desbloquea el mutex asociado a file:tag.
+// Devuelve 0 ok, -1 error.
+int unlock_file_tag(const char* file, const char* tag) {
+    // asumimos la entry existe (si no existe, no hay nada que desbloquear)
+    char* key = make_filetag_key(file, tag);
+    pthread_mutex_lock(&mutex_dict_lock);
+    if (!dictionary_has_key(mutex_dict, key)) {
+        free(key);
+        pthread_mutex_unlock(&mutex_dict_lock);
+        log_warning(storage_log, "unlock_file_tag: no existe mutex para %s|%s", file, tag);
+        return -1;
+    }
+    filetag_mutex_t* entry = dictionary_get(mutex_dict, key);
+    pthread_mutex_unlock(&mutex_dict_lock);
+    free(key);
+
+    if (pthread_mutex_unlock(&entry->mutex) != 0) {
+        log_error(storage_log, "unlock_file_tag: pthread_mutex_unlock fallo para %s|%s", file, tag);
+        return -1;
+    }
+    // opcional: log_info(storage_log, "unlock_file_tag: unlocked %s|%s", file, tag);
+    return 0;
+}
+
+
+
+// Remover la entrada (cuando borrás definitivamente el tag).
+// Devuelve 0 ok, -1 si no existía.
+int remove_file_tag_mutex(const char* file, const char* tag) {
+    char* key = make_filetag_key(file, tag);
+
+    pthread_mutex_lock(&mutex_dict_lock);
+
+    if (!dictionary_has_key(mutex_dict, key)) {
+        pthread_mutex_unlock(&mutex_dict_lock);
+        free(key);
+        log_warning(storage_log, "remove_file_tag_mutex: no existía %s|%s", file, tag);
+        return -1;
+    }
+
+    filetag_mutex_t* entry = dictionary_remove(mutex_dict, key);
+    // dictionary_remove devuelve el value y deja que liberes la key si querés. Como guardamos la key original,
+    // debemos free(key) también.
+    free(key);
+
+    pthread_mutex_unlock(&mutex_dict_lock);
+
+    // destruir el mutex y liberar memoria
+    pthread_mutex_destroy(&entry->mutex);
+    free(entry);
+
+    log_info(storage_log, "remove_file_tag_mutex: removido mutex para %s:%s", file, tag);
+    return 0;
+}
+
+bool is_commited(char* nombre_file , char* tag){
+
+
+      // -------------------------------
+    // 1) Paths
+    // -------------------------------
+    char path_tag[PATH_MAX];
+    sprintf(path_tag, "%s/files/%s/%s", PUNTO_MONTAJE, nombre_file, tag);
+
+    char path_metadata[PATH_MAX];
+    sprintf(path_metadata, "%s/metadata.config", path_tag);
+
+
+     t_config *metadata = config_create(path_metadata);
+      if (!metadata)
+    {
+        log_info(storage_log, "No se pudo abrir metadata.config en %s", path_metadata);
+        config_destroy(metadata);
+         return false;
+    }
+
+    char* estado_aux = config_get_string_value(metadata,"ESTADO");
+
+    if (strcmp(estado_aux, "COMMITED") == 0)
+    {
+        config_destroy(metadata);
+         return true;
+    } else {
+         config_destroy(metadata);
+         return false;
+    }
+    
+
+  
+}

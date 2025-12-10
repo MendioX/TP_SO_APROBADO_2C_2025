@@ -16,6 +16,10 @@ t_bitarray *bitarray;
 
 t_config *blocks_hash_index;
 
+t_dictionary* mutex_dict;
+pthread_mutex_t mutex_dict_lock;
+pthread_mutex_t mutex_bitmap;
+pthread_mutex_t mutex_tabla_hash;
 
 char *PUERTO_ESCUCHA;
 bool FRESH_START;
@@ -49,6 +53,9 @@ int main(int argc, char *argv[])
 
     /*Lee el archivo de config*/
     iniciar_config();
+
+    /*inicia dicc de mutex*/
+    mutex_manager_init();
 
     /*storage.c*/
     crear_punto_de_montaje();
@@ -363,34 +370,100 @@ void *atender_peticiones(void *fd_cliente_conectado)
                 break; // fin switch
 
                 case COD_2:
+
+                     struct MyStructureMessage *msg_response = crear_mensaje();
                     switch (msj_recibido->INFOWorkerStorage.instruccion) // inic switch
                     {
                                 case CREATE:
-                                    create(msj_recibido->query_id, msj_recibido->INFOWorkerStorage.tag);  // create(nombre_file, tag); 
+
+                                    lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
+                                    create(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);  // create(nombre_file, tag); 
                                     log_info(storage_log, "##<%d> - File Creado <%s>:<%s>",msj_recibido->query_id,msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);
+                                    
+                                    unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
                                 break;
 
                                 case TRUNCATE:
+
+                                    lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                    pthread_mutex_lock(&mutex_bitmap);
+                                    pthread_mutex_lock(&mutex_tabla_hash);
+                                    
                                     op_truncate(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.tamanio);
                                     update_metadata(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.tamanio, "WORK_IN_PROGRESS");
                                     log_info(storage_log, "##<%d> - File Truncado <%s>:<%s> - Tamaño: <%d>",msj_recibido->query_id,msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.tamanio);
+                                    
+                                    pthread_mutex_unlock(&mutex_bitmap);
+                                    pthread_mutex_unlock(&mutex_tabla_hash);
+                                    unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
                                 break;
 
                                 // Se necesita saber en que campo de la estructura viene el filedestino
-                                // case TAG:
-                                //     copy_tag(msj_recibido->query_name,
-                                //              msj_recibido->INFOWorkerStorage.tag,
-                                //              msj_recibido->INFOWorkerStorage.tagdestino);
-                                //     log_info(storage_log, "##<%d> - Tag creado <%s>:<%s>",msj_recibido->query_id,msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
-                                // break;
+                                case TAG:
+
+                                 lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                 lock_file_tag( msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.tagdestino);
+                                    
+                                 copy_tag(msj_recibido->query_name, // file src
+                                             msj_recibido->INFOWorkerStorage.tag,  // tag src
+                                             msj_recibido->INFOWorkerStorage.contenido, // file destino
+                                             msj_recibido->INFOWorkerStorage.tagdestino); // tag destino
+                                    log_info(storage_log, "##<%d> - Tag creado <%s>:<%s>",msj_recibido->query_id,msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                
+                                unlock_file_tag( msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.tagdestino);
+                                unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
+                                break;
 
                                 case COMMIT:
-                                    log_info(storage_log, "SE RECIBE COMMIT");
-                                //commit(nombre_file, tag);
+                                lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                log_info(storage_log, "SE RECIBE COMMIT");
+                                update_metadata(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag , -1 , "COMMITED");
+
+                                unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
                                 //dump_bitmap();
                                 break;
 
                                 case WRITE:
+
+                                    lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                    pthread_mutex_lock(&mutex_bitmap);
+                                    pthread_mutex_lock(&mutex_tabla_hash);
+                                    
+
+                                    // validar existencia y validar estado COMMITED
+                                    if(!existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+                                            pthread_mutex_unlock(&mutex_tabla_hash);
+                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
+
+                                    if (is_commited(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag))
+                                    {
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO SE PUEDE OPERAR SOBRE UN FILE:TAG COMMITED - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
+                                            pthread_mutex_unlock(&mutex_tabla_hash);
+                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+                                    }
+                                    
+
+                                    
                                     guardar_contenido_del_bloque(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, msj_recibido->INFOWorkerStorage.contenido, fd_cliente);
                                     update_metadata(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion, "WORK_IN_PROGRESS");
                                     log_info(storage_log, "##<%d> - Bloque Lógico Escrito <%s>:<%s> - Número de Bloque: <%d>",
@@ -398,22 +471,61 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     msj_recibido->query_name,
                                     msj_recibido->INFOWorkerStorage.tag, 
                                     msj_recibido->INFOWorkerStorage.direccion);
+                                    
+                                    
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = OK;
+                                            msg_response->request = WRITE;
+                                            enviar_struct(msg_response, fd_cliente);
+                                   
+                                    pthread_mutex_unlock(&mutex_tabla_hash);
+                                    pthread_mutex_unlock(&mutex_bitmap);
+                                    unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                 break;
-
+                                        
                                 case READ:
+
+                                    lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                    //  pthread_mutex_lock(&mutex_bitmap);
+                                    // pthread_mutex_lock(&mutex_tabla_hash);
+
                                     enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion,msj_recibido->INFOWorkerStorage.tamanio);
                                     log_info(storage_log, "##<%d> - Bloque Lógico Leído <%s>:%s> - Número de Bloque: <%d>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion);
+                                    
+                                    //  pthread_mutex_unlock(&mutex_bitmap);
+                                    // pthread_mutex_unlock(&mutex_tabla_hash);
+                                    unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
+                                break;
+
+                                case PAGE_FAULT:
+                                    lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                    // pthread_mutex_lock(&mutex_bitmap);
+                                    // pthread_mutex_lock(&mutex_tabla_hash);
+                                    
+                                    enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion,msj_recibido->INFOWorkerStorage.tamanio);
+                                    log_info(storage_log, "##<%d> - Bloque Lógico Leído <%s>:%s> - Número de Bloque: <%d>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion);
+                                    
+                                    // pthread_mutex_unlock(&mutex_bitmap);
+                                    // pthread_mutex_unlock(&mutex_tabla_hash);
+                                    unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
                                 break;
 
                                 case DELETE:
+
+                                    lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                    pthread_mutex_lock(&mutex_bitmap);
+                                    pthread_mutex_lock(&mutex_tabla_hash);
+                                    
                                     eliminar_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, fd_cliente );
                                     log_info(storage_log, "##<%d> - Tag Eliminado <%s>:<%s>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
-                                    dump_bitmap();
+                                    
+                                    pthread_mutex_unlock(&mutex_bitmap);
+                                    pthread_mutex_unlock(&mutex_tabla_hash);
+                                    unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                    //  dump_bitmap();
                                 break;
-
-                                // case PAGE_FAULT:
-                                //      enviar_bloque_logico_worker( msj_recibido->query_name,  msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion , fd_cliente);                          
-                                // break;
 
                                 // case FLUSH:
                                 //     log_info(storage_log, "SE RECIBE FLUSH");
