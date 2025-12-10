@@ -371,12 +371,27 @@ void *atender_peticiones(void *fd_cliente_conectado)
 
                 case COD_2:
 
-                     struct MyStructureMessage *msg_response = crear_mensaje();
-                    switch (msj_recibido->INFOWorkerStorage.instruccion) // inic switch
+                struct MyStructureMessage *msg_response = crear_mensaje();
+                
+                switch (msj_recibido->INFOWorkerStorage.instruccion) // inic switch
                     {
                                 case CREATE:
 
                                     lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
+
+                                        if(existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "YA EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+                                            
+                                          
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
 
                                     create(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);  // create(nombre_file, tag); 
                                     log_info(storage_log, "##<%d> - File Creado <%s>:<%s>",msj_recibido->query_id,msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);
@@ -390,6 +405,34 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                     pthread_mutex_lock(&mutex_bitmap);
                                     pthread_mutex_lock(&mutex_tabla_hash);
+
+                                          // validar existencia y validar estado COMMITED
+                                    if(!existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
+                                            pthread_mutex_unlock(&mutex_tabla_hash);
+                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
+
+                                    if (is_commited(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag))
+                                    {
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO SE PUEDE OPERAR SOBRE UN FILE:TAG COMMITED - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
+                                            pthread_mutex_unlock(&mutex_tabla_hash);
+                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+                                    }
                                     
                                     op_truncate(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.tamanio);
                                     update_metadata(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.tamanio, "WORK_IN_PROGRESS");
@@ -406,6 +449,35 @@ void *atender_peticiones(void *fd_cliente_conectado)
 
                                  lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                  lock_file_tag( msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.tagdestino);
+
+                                if(!existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+                                            
+                                            pthread_mutex_unlock(&mutex_tabla_hash);
+                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
+
+
+                                        if(existe_file_tag(msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.tagdestino)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "YA EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+                                            
+                                            pthread_mutex_unlock(&mutex_tabla_hash);
+                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
                                     
                                  copy_tag(msj_recibido->query_name, // file src
                                              msj_recibido->INFOWorkerStorage.tag,  // tag src
@@ -421,6 +493,18 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                 case COMMIT:
                                 lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                 log_info(storage_log, "SE RECIBE COMMIT");
+
+                                     if(!existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+                                          
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
                                 update_metadata(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag , -1 , "COMMITED");
 
                                 unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
@@ -442,6 +526,7 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                             msg_response->response = ERROR;
                                             msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
                                             enviar_struct(msg_response, fd_cliente);
+
                                             pthread_mutex_unlock(&mutex_tabla_hash);
                                             pthread_mutex_unlock(&mutex_bitmap);
                                             unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
@@ -464,19 +549,21 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     
 
                                     
-                                    guardar_contenido_del_bloque(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, msj_recibido->INFOWorkerStorage.contenido, fd_cliente);
-                                    update_metadata(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion, "WORK_IN_PROGRESS");
-                                    log_info(storage_log, "##<%d> - Bloque Lógico Escrito <%s>:<%s> - Número de Bloque: <%d>",
-                                    msj_recibido->query_id, 
-                                    msj_recibido->query_name,
-                                    msj_recibido->INFOWorkerStorage.tag, 
-                                    msj_recibido->INFOWorkerStorage.direccion);
-                                    
-                                    
+                                    if(guardar_contenido_del_bloque(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, msj_recibido->INFOWorkerStorage.contenido, fd_cliente)){
+
                                             msg_response->modulo_name = STORAGE;
                                             msg_response->response = OK;
                                             msg_response->request = WRITE;
                                             enviar_struct(msg_response, fd_cliente);
+
+                                            update_metadata(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion, "WORK_IN_PROGRESS");
+                                            log_info(storage_log, "##<%d> - Bloque Lógico Escrito <%s>:<%s> - Número de Bloque: <%d>",
+                                                msj_recibido->query_id, 
+                                                msj_recibido->query_name,
+                                                msj_recibido->INFOWorkerStorage.tag, 
+                                                msj_recibido->INFOWorkerStorage.direccion);
+                                    }
+                                   
                                    
                                     pthread_mutex_unlock(&mutex_tabla_hash);
                                     pthread_mutex_unlock(&mutex_bitmap);
@@ -489,9 +576,10 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     //  pthread_mutex_lock(&mutex_bitmap);
                                     // pthread_mutex_lock(&mutex_tabla_hash);
 
-                                    enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion,msj_recibido->INFOWorkerStorage.tamanio);
+                                       
+                                   if(enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, fd_cliente)){
                                     log_info(storage_log, "##<%d> - Bloque Lógico Leído <%s>:%s> - Número de Bloque: <%d>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion);
-                                    
+                                    }
                                     //  pthread_mutex_unlock(&mutex_bitmap);
                                     // pthread_mutex_unlock(&mutex_tabla_hash);
                                     unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
@@ -503,9 +591,9 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     // pthread_mutex_lock(&mutex_bitmap);
                                     // pthread_mutex_lock(&mutex_tabla_hash);
                                     
-                                    enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion,msj_recibido->INFOWorkerStorage.tamanio);
+                                   if(enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, fd_cliente)){
                                     log_info(storage_log, "##<%d> - Bloque Lógico Leído <%s>:%s> - Número de Bloque: <%d>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion);
-                                    
+                                    }
                                     // pthread_mutex_unlock(&mutex_bitmap);
                                     // pthread_mutex_unlock(&mutex_tabla_hash);
                                     unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
@@ -517,8 +605,35 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                     pthread_mutex_lock(&mutex_bitmap);
                                     pthread_mutex_lock(&mutex_tabla_hash);
+
+                                    if(!existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
+                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            pthread_mutex_unlock(&mutex_tabla_hash);
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
+
                                     
-                                    eliminar_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, fd_cliente );
+                                    if(!eliminar_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, fd_cliente )) {
+                                            
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->request = DELETE;
+                                            msg_response->text = "ERROR FUERA DE CONTROL DE STORAGE";
+                                            enviar_struct(msg_response, fd_cliente);
+
+                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            pthread_mutex_unlock(&mutex_tabla_hash);
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+                                    }
                                     log_info(storage_log, "##<%d> - Tag Eliminado <%s>:<%s>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                     
                                     pthread_mutex_unlock(&mutex_bitmap);
@@ -527,12 +642,6 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     //  dump_bitmap();
                                 break;
 
-                                // case FLUSH:
-                                //     log_info(storage_log, "SE RECIBE FLUSH");
-                                //  msj_recibido->query_name;
-                                //  msj_recibido->INFOWorkerStorage.tag;
-                                // flush(nombre_file, tag);
-                                // break;
                     }
                 break;
                 } // fin switch
@@ -931,7 +1040,7 @@ void update_metadata(char *nombre_file, char *tag, int tamanio, char *estado)
     log_info(storage_log, "Metadata actualizado correctamente (%s/%s)", nombre_file, tag);
 }
 
-void enviar_bloque_logico_worker(char *nombre_file, char *tag, int bloque_logico, int fd_worker)
+bool enviar_bloque_logico_worker(char *nombre_file, char *tag, int bloque_logico, int fd_worker)
 {
 
     char logical_block_path[512];
@@ -941,9 +1050,14 @@ void enviar_bloque_logico_worker(char *nombre_file, char *tag, int bloque_logico
 
     // Verificar existencia
     if (access(logical_block_path, F_OK) != 0)
-    {
+    {    struct MyStructureMessage *msg_response = crear_mensaje();        
+                            msg_response->modulo_name = STORAGE;
+                            msg_response->response = ERROR;
+                            msg_response->request = READ;
+                            msg_response->text = "LECTURA FUERA DE ESPACIO DE DIRECCIONES LOGICAS";
+                            enviar_struct(msg_response, fd_worker);
         log_error(storage_log, "Bloque lógico %d no existe en %s/%s", bloque_logico, nombre_file, tag);
-        return;
+        return false;
     }
 
     // --------------------------------------------------------------------
@@ -954,7 +1068,14 @@ void enviar_bloque_logico_worker(char *nombre_file, char *tag, int bloque_logico
     if (!f)
     {
         log_error(storage_log, "No se pudo leer el bloque lógico: %s", logical_block_path);
-        return;
+
+         struct MyStructureMessage *msg_response = crear_mensaje();        
+                            msg_response->modulo_name = STORAGE;
+                            msg_response->response = ERROR;
+                            msg_response->request = READ;
+                            msg_response->text = "LECTURA FUERA DE ESPACIO DE DIRECCIONES LOGICAS";
+                            enviar_struct(msg_response, fd_worker);
+        return false;
     }
 
     char *buffer = malloc(BLOCK_SIZE_INT);
@@ -974,17 +1095,17 @@ void enviar_bloque_logico_worker(char *nombre_file, char *tag, int bloque_logico
     // --------------------------------------------------------------------
     // Crear y enviar mensaje
     // --------------------------------------------------------------------
-    // struct MyStructureMessage* msg = crear_mensaje();
-
-    // msg->modulo_name = STORAGE;
-    // msg->request = PAGE_FAULT;
-
-    // msg->INFOWorkerStorage.direccion = bloque_logico;
-    // msg->INFOWorkerStorage.contenido = buffer;
-
-    // enviar_struct(msg, fd_worker);
+     struct MyStructureMessage *msg_response = crear_mensaje();        
+                            msg_response->modulo_name = STORAGE;
+                            msg_response->response = OK;
+                            msg_response->request = READ;
+                            msg_response->INFOWorkerStorage.direccion = bloque_logico;
+                            msg_response->INFOWorkerStorage.contenido = buffer;
+                            
+                            enviar_struct(msg_response, fd_worker);
 
     free(buffer);
+    return true;
 }
 
 bool guardar_contenido_del_bloque(char *nombre_file, char *tag, char *contenido, int bloque_logico, int fd_worker)
@@ -1055,6 +1176,13 @@ bool guardar_contenido_del_bloque(char *nombre_file, char *tag, char *contenido,
     {
         log_error(storage_log, "Bloque lógico %d NO existe: %s", bloque_logico, path_logical);
         config_destroy(metadata);
+                            struct MyStructureMessage *msg_response = crear_mensaje();        
+                            msg_response->modulo_name = STORAGE;
+                            msg_response->response = ERROR;
+                            msg_response->request = WRITE;
+                            msg_response->text = "FUERA DE ESPACIO DE DIRECCIONES LOGICAS";
+                            enviar_struct(msg_response, fd_worker);
+
         return false;
     }
 
@@ -1206,6 +1334,14 @@ bool guardar_contenido_del_bloque(char *nombre_file, char *tag, char *contenido,
 
     if (bloque_libre == -1)
     { /* no hay libres */
+
+                             struct MyStructureMessage *msg_response = crear_mensaje();        
+                            msg_response->modulo_name = STORAGE;
+                            msg_response->response = ERROR;
+                            msg_response->request = WRITE;
+                            msg_response->text = "SIN ESPACIO FISICO DISPONIBLE";
+                            enviar_struct(msg_response, fd_worker);
+
     }
 
     // persistir
@@ -1284,15 +1420,16 @@ bool guardar_contenido_del_bloque(char *nombre_file, char *tag, char *contenido,
     return true;
 }
 
-void eliminar_tag(char *nombre_file, char *tag, int fd_worker)
+bool eliminar_tag(char *nombre_file, char *tag, int fd_worker)
 {
     log_info(storage_log, "Eliminando Tag %s:%s", nombre_file, tag);
-
-    if (!existe_file_tag(nombre_file, tag))
-    {
-        log_error(storage_log, "No existe File:Tag %s:%s", nombre_file, tag);
-        return;
-    }
+    
+    // Lo quitamos ya que validamos y lockeamos antes de empezar a ejecutar DELETE
+    // if (!existe_file_tag(nombre_file, tag))
+    // {
+    //     log_error(storage_log, "No existe File:Tag %s:%s", nombre_file, tag);
+    //     return;
+    // }
 
     char path_tag[PATH_MAX];
     snprintf(path_tag, sizeof(path_tag), "%s/files/%s/%s", PUNTO_MONTAJE, nombre_file, tag);
@@ -1314,7 +1451,7 @@ void eliminar_tag(char *nombre_file, char *tag, int fd_worker)
     if (fd_bitmap == -1)
     {
         log_error(storage_log, "No se pudo abrir bitmap.bin %s (errno=%d)", path_bitmap_file, errno);
-        return;
+        return false;
     }
 
     struct stat sb;
@@ -1322,7 +1459,7 @@ void eliminar_tag(char *nombre_file, char *tag, int fd_worker)
     {
         log_error(storage_log, "fstat(bitmap) falló (errno=%d)", errno);
         close(fd_bitmap);
-        return;
+        return false;
     }
 
     size_t tam_bytes = sb.st_size;
@@ -1330,7 +1467,7 @@ void eliminar_tag(char *nombre_file, char *tag, int fd_worker)
     {
         log_error(storage_log, "bitmap.bin tiene tamaño 0");
         close(fd_bitmap);
-        return;
+        return false;
     }
 
     void *map = mmap(NULL, tam_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd_bitmap, 0);
@@ -1338,7 +1475,7 @@ void eliminar_tag(char *nombre_file, char *tag, int fd_worker)
     {
         log_error(storage_log, "mmap del bitmap falló (errno=%d)", errno);
         close(fd_bitmap);
-        return;
+        return false;
     }
 
     // Usa el mismo modo que creaste el bitmap (LSB_FIRST recomendado)
@@ -1354,7 +1491,7 @@ void eliminar_tag(char *nombre_file, char *tag, int fd_worker)
         bitarray_destroy(bitmap);
         munmap(map, tam_bytes);
         close(fd_bitmap);
-        return;
+        return false;
     }
 
     // ---------- recorrer logical_blocks ----------
@@ -1366,7 +1503,7 @@ void eliminar_tag(char *nombre_file, char *tag, int fd_worker)
         bitarray_destroy(bitmap);
         munmap(map, tam_bytes);
         close(fd_bitmap);
-        return;
+        return false;
     }
 
     bool hash_index_modificado = false;
@@ -1563,12 +1700,20 @@ void eliminar_tag(char *nombre_file, char *tag, int fd_worker)
 
     if (fd_worker > 0)
     {
-        char respuesta[128];
-        snprintf(respuesta, sizeof(respuesta), "TAG_ELIMINADO_OK %s:%s", nombre_file, tag);
-        send(fd_worker, respuesta, strlen(respuesta) + 1, 0);
+        // char respuesta[128];
+        // snprintf(respuesta, sizeof(respuesta), "TAG_ELIMINADO_OK %s:%s", nombre_file, tag);
+        // send(fd_worker, respuesta, strlen(respuesta) + 1, 0);
+
+          struct MyStructureMessage *msg_response = crear_mensaje();        
+                            msg_response->modulo_name = STORAGE;
+                            msg_response->response = OK;
+                            msg_response->request = DELETE;
+                            msg_response->text = "FILE TAG ELIMINADO CORRECTAMENTE";
+                            enviar_struct(msg_response, fd_worker);
     }
 
     config_destroy(hash_index);
+    return true;
 }
 
 void copy_tag(char *nombre_file_origen, char *tag_origen, char *nombre_file_destino, char *tag_destino)
