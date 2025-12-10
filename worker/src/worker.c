@@ -27,6 +27,7 @@ void iniciar_config()
 {
 
     t_config *worker_config = config_create(string_from_format("configs/%s.cfg", modulo_config));
+    t_config *network_config = config_create("configs/network.cfg");
 
    // t_config *worker_config = config_create("/home/utnso/tp-2025-2c-KernelPanic/worker/configs/worker1.cfg");
 
@@ -37,15 +38,24 @@ void iniciar_config()
         exit(EXIT_FAILURE);
     }
 
-    IP_MASTER = config_get_string_value(worker_config, "IP_MASTER");
-    PUERTO_MASTER = config_get_string_value(worker_config, "PUERTO_MASTER");
-    IP_STORAGE = config_get_string_value(worker_config, "IP_STORAGE");
-    PUERTO_STORAGE = config_get_string_value(worker_config, "PUERTO_STORAGE");
+    if (network_config == NULL)
+    {
+        perror("Error al cargar el config RED");
+        exit(EXIT_FAILURE);
+    }
+
+    IP_MASTER = config_get_string_value(network_config, "IP_MASTER");
+    PUERTO_MASTER = config_get_string_value(network_config, "PUERTO_MASTER");
+    IP_STORAGE = config_get_string_value(network_config, "IP_STORAGE");
+    PUERTO_STORAGE = config_get_string_value(network_config, "PUERTO_STORAGE");
     TAM_MEMORIA = config_get_int_value(worker_config, "TAM_MEMORIA");
     RETARDO_MEMORIA = config_get_int_value(worker_config, "RETARDO_MEMORIA");
     ALGORITMO_REEMPLAZO = config_get_string_value(worker_config, "ALGORITMO_REEMPLAZO");
     PATH_SCRIPTS = config_get_string_value(worker_config, "PATH_SCRIPTS");
     LOG_LEVEL = config_get_string_value(worker_config, "LOG_LEVEL");
+
+        // config_destroy(worker_config);
+        // config_destroy(network_config);
 }
 
 void *worker_main() {

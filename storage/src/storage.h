@@ -26,6 +26,7 @@ extern int RETARDO_ACCESO_BLOQUE;
 extern char* LOG_LEVEL;
 extern int BLOCK_SIZE_INT;
 extern int FS_SIZE_INT;
+extern int cant_workers;
 
 extern t_log* storage_log ;
 extern int fd_server;
@@ -34,6 +35,18 @@ extern char* archivo_config;
 extern t_bitarray *bitarray;
 extern char* bit_map_path_global;
 extern t_config *blocks_hash_index;
+
+typedef struct {
+    pthread_mutex_t mutex;
+} filetag_mutex_t;
+
+extern t_dictionary* mutex_dict;
+extern pthread_mutex_t mutex_dict_lock;
+
+
+extern pthread_mutex_t mutex_bitmap;
+
+extern pthread_mutex_t mutex_tabla_hash;
 
 
 void crear_punto_de_montaje();
@@ -106,11 +119,11 @@ int detectar_bloque_fisico(const char* path_physical_base, struct stat* st_logic
 
 void update_metadata(char* nombre_file, char* tag, int tamanio, char* estado) ;
 
-void enviar_bloque_logico_worker(char* nombre_file, char* tag, int bloque_logico, int fd_worker);
+bool enviar_bloque_logico_worker(char* nombre_file, char* tag, int bloque_logico, int fd_worker);
 
 bool guardar_contenido_del_bloque( char* nombre_file, char* tag,char* contenido,  int bloque_logico, int fd_worker);
 
-void eliminar_tag(char* nombre_file, char* tag, int fd_worker);
+bool eliminar_tag(char* nombre_file, char* tag, int fd_worker);
 
 void dump_bitmap() ;
 
@@ -128,5 +141,22 @@ char* generar_path_logical(char* nombre_file, char* tag) ;
 
  char* generar_path_phisical();
 
+ void mutex_manager_init(void);
+
+ void mutex_manager_destroy(void);
+
+    // static char* make_filetag_key(const char* file, const char* tag); no llevan declaracion externa
+
+    // static filetag_mutex_t* _get_or_create_mutex_entry(const char* file, const char* tag);
+
+
+ int lock_file_tag(const char* file, const char* tag);
+
+ int unlock_file_tag(const char* file, const char* tag);
+
+
+ int remove_file_tag_mutex(const char* file, const char* tag);
+
+ bool is_commited(char* nombre_file , char* tag);
 
 #endif
