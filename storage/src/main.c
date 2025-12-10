@@ -710,6 +710,7 @@ void iniciar_config()
     // t_config *storage_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/storage/configs/storage1.cfg", archivo_config));
 
     t_config *storage_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
+    t_config *network_config = config_create("configs/network.cfg");
 
     if (storage_config == NULL)
     {
@@ -717,7 +718,13 @@ void iniciar_config()
         exit(EXIT_FAILURE);
     }
 
-    PUERTO_ESCUCHA = config_get_string_value(storage_config, "PUERTO_ESCUCHA");
+      if (network_config == NULL)
+    {
+        perror("Error al cargar el config RED");
+        exit(EXIT_FAILURE);
+    }
+
+    PUERTO_ESCUCHA = config_get_string_value(network_config, "PUERTO_ESCUCHA");
     FRESH_START = (strcmp(config_get_string_value(storage_config, "FRESH_START"), "TRUE") == 0) ? true : false;
     RETARDO_OPERACION = config_get_int_value(storage_config, "RETARDO_OPERACION");
     RETARDO_ACCESO_BLOQUE = config_get_int_value(storage_config, "RETARDO_ACCESO_BLOQUE");

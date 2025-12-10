@@ -41,6 +41,8 @@ void iniciar_config(){
 	q_exit = queue_create();
 
 	t_config* master_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
+     t_config *network_config = config_create("configs/network.cfg");
+
 
     //t_config *master_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/master/configs/master1.cfg", archivo_config));
 
@@ -50,12 +52,19 @@ void iniciar_config(){
 		exit(EXIT_FAILURE);
 	}
 
+    if(network_config == NULL){
+		perror("Error al cargar el config RED");
+		exit(EXIT_FAILURE);
+	}
 
-	PUERTO_ESCUCHA = config_get_string_value(master_config,"PUERTO_ESCUCHA");
+
+	PUERTO_ESCUCHA = config_get_string_value(network_config,"PUERTO_ESCUCHA");
     ALGORITMO_PLANIFICACION = config_get_string_value(master_config,"ALGORITMO_PLANIFICACION");
     TIEMPO_AGING = config_get_int_value(master_config,"TIEMPO_AGING");
     LOG_LEVEL = config_get_string_value(master_config,"LOG_LEVEL");
 
+        // config_destroy(master_config);
+        // config_destroy(network_config);
   
 }
 
