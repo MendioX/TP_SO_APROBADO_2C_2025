@@ -294,7 +294,7 @@ void *hilo_server()
         int *fd_ptr = malloc(sizeof(int));
         *fd_ptr = fd_cliente_conectado;
 
-        free(fd_cliente_conectado);
+            // free(fd_cliente_conectado);
 
         pthread_t thread_id_server;
         pthread_create(&thread_id_server, NULL, atender_peticiones, fd_ptr);
@@ -396,6 +396,13 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     create(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);  // create(nombre_file, tag); 
                                     log_info(storage_log, "##<%d> - File Creado <%s>:<%s>",msj_recibido->query_id,msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);
                                     
+
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = OK;
+                                            msg_response->text = "CREATE EXITOSO"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
                                     unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
 
                                 break;
@@ -438,6 +445,10 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     update_metadata(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.tamanio, "WORK_IN_PROGRESS");
                                     log_info(storage_log, "##<%d> - File Truncado <%s>:<%s> - Tamaño: <%d>",msj_recibido->query_id,msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.tamanio);
                                     
+                                               msg_response->modulo_name = STORAGE;
+                                            msg_response->response = OK;
+                                            msg_response->text = "TRUNCATE EXITOSO"; 
+                                            enviar_struct(msg_response, fd_cliente);        
                                     pthread_mutex_unlock(&mutex_bitmap);
                                     pthread_mutex_unlock(&mutex_tabla_hash);
                                     unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
@@ -481,10 +492,16 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     
                                  copy_tag(msj_recibido->query_name, // file src
                                              msj_recibido->INFOWorkerStorage.tag,  // tag src
-                                             msj_recibido->INFOWorkerStorage.contenido, // file destino
+                                             msj_recibido->text, // file destino
                                              msj_recibido->INFOWorkerStorage.tagdestino); // tag destino
                                     log_info(storage_log, "##<%d> - Tag creado <%s>:<%s>",msj_recibido->query_id,msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                 
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = OK;
+                                            msg_response->text = "TAG EXITOSO"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
                                 unlock_file_tag( msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.tagdestino);
                                 unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
 

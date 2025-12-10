@@ -143,6 +143,7 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
     enviar_struct(msg, fd_storage); //Lo mandamos
     pagina->modificada = false; //ya lo flusheamos, cambiamos el bit de modificado
 
+    int cod_op = recibir_operacion(fd_storage);
     struct MyStructureMessage* recibido = recibir_struct(fd_storage);
     if(recibido->response == ERROR){
         errorDeQuery = true;
@@ -183,6 +184,7 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
     MAL, como es bajo demanda ni tienen que estar en realidad, lo mismo pasa con tag.
     La tabla de paginas aparecerá cuando haya que buscar alguna pagina de un file con obtenerPagina().
     */
+   int cod_op = recibir_operacion(fd_storage);
    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
     if(recibido->response == ERROR){
         errorDeQuery = true;
@@ -198,6 +200,7 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
     //Nuevamente se le manda un msg a storage, no se aclara que sucede si el tamaño no es multiplo del bloque (worker no se encarga de eso supongo)
     enviar_struct(msg, fd_storage);
     
+    int cod_op = recibir_operacion(fd_storage);
     struct MyStructureMessage* recibido = recibir_struct(fd_storage);
     if(recibido->response == ERROR){
         errorDeQuery = true;
@@ -284,7 +287,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
 
     //Creo el msj para master
     struct MyStructureMessage* msg1 = crear_mensaje(); //Para enviarle a master lo leido
-    msg1->message_code = COD_1;
+    msg1->request = DATA_READ;
     
     char* MemoriaLeida = malloc(msg->INFOWorkerStorage.tamanio+1);
 
@@ -332,7 +335,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     }
 
     MemoriaLeida[msg->INFOWorkerStorage.tamanio] = '\0';
-    msg1->INFOWorkerStorage.contenido = MemoriaLeida;
+    msg1->text = MemoriaLeida;
     
     //Enviar los datos al Master
     enviar_struct(msg1, fd_master);
@@ -348,6 +351,7 @@ void ejecutarTAG(struct MyStructureMessage* msg){
     //Mandamos a storage para que sepa que tiene que crear ese nuevo file:tag
     enviar_struct(msg, fd_storage);
 
+    int cod_op = recibir_operacion(fd_storage);
     struct MyStructureMessage* recibido = recibir_struct(fd_storage);
     if(recibido->response == ERROR){
         errorDeQuery = true;
@@ -365,6 +369,7 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
     //Le enviamos a storage el mensaje
     enviar_struct(msg, fd_storage);
 
+    int cod_op = recibir_operacion(fd_storage);
     struct MyStructureMessage* recibido = recibir_struct(fd_storage);
     if(recibido->response == ERROR){
         errorDeQuery = true;
@@ -401,6 +406,7 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
         enviar_struct(msg, fd_storage);
     }
 
+    int cod_op = recibir_operacion(fd_storage);
     struct MyStructureMessage* recibido = recibir_struct(fd_storage);
     if(recibido->response == ERROR){
         errorDeQuery = true;
@@ -592,7 +598,7 @@ void* queryControl(void* arg){
 
     while (fgets(buffer, sizeof(buffer), f)) {
         
-        // if(desalojado == true) return NULL;
+         if(desalojado == true) return NULL;
         
         msg = leerInstruccion(buffer); //devuelve msg para guardar la info que lee la funcion en algun lado y poder meterle todo al switch directo. Además como es posible que le mandemos esa info a storage puede servir
         //Ya esta toda la información necesaria guardada en la estructura msg.
@@ -627,10 +633,11 @@ void* queryControl(void* arg){
             }
         }
         free(msg);
+        lineaActual++;
     }
 
     
-    lineaActual++;
+    // lineaActual++;
     fclose(f);
     free(nuevoPath);
     free(pcString);
@@ -660,7 +667,7 @@ struct MyStructureMessage* copia = (struct MyStructureMessage*)arg;
                             char* pcString = string_itoa(pc);
                             char* nuevoPath = string_duplicate(PATH_SCRIPTS);
                             string_append(&nuevoPath, "/");
-                            string_append(&nuevoPath, nombreQuery);
+                            string_append(&nuevoPath, copia->query_name);
 
                             log_info(worker_log, "## Query <%d>: Se recibe la Query. El path de operaciones es: <%s>", loguearIDQuery, nuevoPath);
 

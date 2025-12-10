@@ -34,7 +34,8 @@ int main(int argc, char* argv[]) {
 
 
     iniciar_config();
-    inicializarMemoriaInterna();
+    MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl
+    
     fd_storage = crear_conexion(IP_STORAGE,PUERTO_STORAGE);
 
     fd_master = crear_conexion(IP_MASTER , PUERTO_MASTER);
@@ -61,10 +62,13 @@ int main(int argc, char* argv[]) {
          {
         struct MyStructureMessage* recibido =  recibir_struct(fd_storage);
         MEMORIA->tamanioPagina = recibido->INFOWorkerStorage.tamanio;
+
+        log_info(worker_log, "TAMANIO PAG RECIBIDO EN HANDSHAKE = %d", recibido->INFOWorkerStorage.tamanio );
          }
 
     pthread_t t_worker;
-
+    
+    inicializarMemoriaInterna();
     pthread_create(&t_worker, NULL, worker_main, NULL);
 
     pthread_detach(t_worker);	

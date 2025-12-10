@@ -6,7 +6,7 @@ sem_t semaforo_memoria;
 
 void inicializarMemoriaInterna (){
     sem_init(&semaforo_memoria, 0, 1);
-    MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl
+    // MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl
     MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
 
     MEMORIA->clockParaFile = 0;
@@ -301,13 +301,15 @@ void* pageFault (char* file, char* tag, int numeropagina){
     struct MyStructureMessage* msg = crear_mensaje();
     msg->message_code = COD_2; //Voy a usar COD_2 para decirle que necesito una pagina
     msg->request = PAGE_FAULT;
-    msg->INFOWorkerStorage.instruccion = WRITE; 
+    msg->INFOWorkerStorage.instruccion = READ; //PUEDE SER PAGE_FAULT 
     msg->query_id = loguearIDQuery;
     msg->query_name = file;
     msg->INFOWorkerStorage.tag = tag;
     msg->INFOWorkerStorage.direccion = numeropagina;
 
     enviar_struct(msg, fd_storage);
+
+    int cod_op = recibir_operacion(fd_storage);
     struct MyStructureMessage* recibido = recibir_struct(fd_storage);
 
     if(recibido->response == ERROR){
