@@ -287,7 +287,7 @@ void *hilo_server()
         int *fd_ptr = malloc(sizeof(int));
         *fd_ptr = fd_cliente_conectado;
 
-        free(fd_cliente_conectado);
+        //free(fd_cliente_conectado);
 
         pthread_t thread_id_server;
         pthread_create(&thread_id_server, NULL, atender_peticiones, fd_ptr);
