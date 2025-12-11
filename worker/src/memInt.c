@@ -9,6 +9,8 @@ void inicializarMemoriaInterna (){
     // MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl
     MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
 
+    memset(MEMORIA->Memoria, ' ', MEMORIA->tamanioMemoria); //LLeno toda la memoria con " " sino me la llena de basura
+
     MEMORIA->clockParaFile = 0;
     MEMORIA->clockParaPagina = 0;
     MEMORIA->retardo = RETARDO_MEMORIA;
@@ -239,24 +241,12 @@ pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina){
         }
     }
 
-    //Ahora que chequeamos si el archivo esta en memoria, buscamos si existe la pagina, y si está presente la retorna
-    if(archivo!=NULL){
-        for (int i=0; i < list_size(archivo->paginas); i++){
-            pag = list_get(archivo->paginas, i);
-            if (pag->numPagina == numeropagina && pag->presente){
-                return pag;
-            }
-        }
+    //Ahora que chequeamos si el archivo esta en memoria, vemos si está presente la pag y la retorna
+    pag = list_get(archivo->paginas, numeropagina);
+    if (pag->numPagina == numeropagina && pag->presente){
+        return pag;
     }
-
-    //Si no existe el file:tag lo creo ahora y lo agrego a memoria, pagefault va a volver a buscar este filetag recien creado en memoria y le va a agregar la pagina
-    archivo = malloc(sizeof(file_en_memoria));
-    archivo->file =string_duplicate(file);
-    archivo->tag= string_duplicate(tag);
-    archivo->paginas= list_create();
-    list_add(MEMORIA->filesActivos, archivo);
-
-
+    
     return NULL; //Si no encontro devuelve NULL
 }
 
@@ -322,28 +312,23 @@ void* pageFault (char* file, char* tag, int numeropagina){
     memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), recibido->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
     usleep(RETARDO_MEMORIA);
 
-    pagina* pag = malloc(sizeof(pagina));
-    pag->bitUso = 0;
+    pagina* pag = NULL;
+    //busco el filetag en memoria para asignarle marco a la pagina
+    file_en_memoria* archivo = NULL;
+    archivo = buscarFileTagEnMemoria(file, tag);
+    pag = list_get(archivo->paginas, numeropagina);
+    pag->bitUso = 1;
     pag->modificada=false;
     pag->presente = true;
     pag->marco=marcolibre;
-    pag->numPagina = numeropagina;
-    pag->ultimo_acceso = time(NULL);
-
-    //busco el filetag en memoria (Extraido de buscarpaginaenmemoria)
-    file_en_memoria* archivo = NULL;
-    for (int i=0; i < list_size(MEMORIA->filesActivos); i++){
-        file_en_memoria* archivo_actual = list_get(MEMORIA->filesActivos, i); //Temporal para ir haciendo las comparaciones
-        if (string_equals_ignore_case(archivo_actual->file, file) && string_equals_ignore_case(archivo_actual->tag, tag)){
-            archivo = archivo_actual;
-        }
-    }
+    pag->ultimo_acceso = 0;
 
     log_info(worker_log, "Query <%d>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearIDQuery, file, tag, numeropagina, marcolibre);
 
-    list_add(archivo->paginas, pag); //Le agrego al file la pagina que acabo de traer de storage
     if(seAplicoReemplazo == false)log_info(worker_log, "Query <%d>: Se asigna el Marco: <%d> a la Página: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, marcolibre, pag->numPagina, archivo->file, archivo->tag);
+
     if(seAplicoReemplazo == true) log_info(worker_log, "## Query <%d>: Se reemplaza la página <%s:%s>/<%d> por la <%s:%s><%d>",loguearIDQuery, fileVictima,tagVictima,pagVictima, archivo->file, archivo->tag, pag->numPagina);
+    
     //Una vez meti en el marco la pagina q me paso storage vuelvo a ocupar en el bitmap
     MEMORIA->bitmap[marcolibre] = 1;
 
