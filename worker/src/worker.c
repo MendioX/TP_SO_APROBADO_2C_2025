@@ -130,7 +130,7 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
     
     msg->message_code = COD_2;
     msg->query_id = loguearIDQuery;
-    msg->INFOWorkerStorage.instruccion = FLUSH; //Con esto storage sabe que tiene que flushear el contenido y tamaño X de este file:tag
+    msg->INFOWorkerStorage.instruccion = WRITE; //Con esto storage sabe que tiene que flushear el contenido y tamaño X de este file:tag
     msg->query_name = string_duplicate(archivo->file);
     msg->INFOWorkerStorage.tag = string_duplicate(archivo->tag);
     msg->INFOWorkerStorage.tamanio = MEMORIA->tamanioPagina;
