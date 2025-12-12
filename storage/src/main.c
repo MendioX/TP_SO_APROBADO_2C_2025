@@ -624,6 +624,47 @@ void *atender_peticiones(void *fd_cliente_conectado)
 
                                 break;
 
+                                case LENGHT_TABLA:
+
+                                 lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
+                                    // validar existencia y validar estado COMMITED
+                                    if(!existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
+                                           
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }else{
+                                            // int tamanio_tag(char* file, char* tag )
+
+                                       int aux =   tamanio_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
+                                       if (aux < 0) //menor a 0
+                                       {
+                                             msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                       } else{
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = OK;
+                                            msg_response->INFOWorkerStorage.tamanio;
+
+                                       }
+                                        
+                                    }
+
+                                      enviar_struct(msg_response, fd_cliente);
+                                 unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+
+                                break;
+
                                 case DELETE:
 
                                     lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);

@@ -690,6 +690,58 @@ void* queryControl(void* arg){
         if(lineaActual < programCounter){
             continue;
         }
+        // existe la tabla sobre la que queremos trabajar?
+        // si-> oramos normal
+        //no ->pedir tamaño de tabla a storage y operamos
+        if(msg->INFOWorkerStorage.instruccion != CREATE){
+                int pag_aux = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
+
+            pagina* pag_exist =  buscarPaginaEnMemoria (msg->query_name ,msg->INFOWorkerStorage.tag, pag_aux);
+
+            if (!pag_exist){
+
+            struct MyStructureMessage* msg_tabla = crear_mensaje();
+                msg_tabla->query_name = msg->query_name;
+                msg_tabla->INFOWorkerStorage.tag = msg->INFOWorkerStorage.tag;
+                msg_tabla->message_code = COD_2;
+                msg_tabla->request = LENGHT_TABLA;
+
+                enviar_struct(msg_tabla, fd_storage);
+
+                int cod_op = recibir_operacion(fd_storage);
+                struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+
+                if (recibido->response == ERROR)
+                {
+                    errorDeQuery = true;
+                    log_info(worker_log, "%s",recibido->text);
+                    ejecutarEND();
+                    
+
+                                //Libero todo lo que tuve que duplicar en la funcion leer (son todos tipo char* (file, tag, contenido, filedestino, tagdestino) )
+                                if (msg->INFOWorkerStorage.instruccion != END){
+                                    free(msg->query_name); //file
+                                    free(msg->INFOWorkerStorage.tag); //tag
+                                    //Si libera algo que no se modifico tira error asi que solamente lo libero en estos casos
+                                    if(msg->INFOWorkerStorage.instruccion == WRITE) free(msg->INFOWorkerStorage.contenido); //contenido
+                                    if(msg->INFOWorkerStorage.instruccion == TAG){
+                                        free(msg->text); //filedestino
+                                        free(msg->INFOWorkerStorage.tagdestino); //tagdestino
+                                             }       
+                                  }
+                            free(msg);
+                            lineaActual++;
+                            continue;
+                 } else {
+                    //ejecutar logica cracion de tabla
+                    msg_tabla->INFOWorkerStorage.tamanio; // cantidad de bloques logicos del proceso
+                 }
+                
+
+
+            }
+            }
+        
         
         switch (msg->INFOWorkerStorage.instruccion) {
             case CREATE:  {ejecutarCREATE(msg);   break;}

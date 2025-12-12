@@ -96,4 +96,6 @@ void ejecutarDELETE(struct MyStructureMessage* msg);
 void ejecutarEND(void);
 void* queryControl_mock(void* arg);
 
+pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina);
+
 #endif

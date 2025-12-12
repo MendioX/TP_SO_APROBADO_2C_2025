@@ -246,7 +246,12 @@ pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina){
         return NULL;
     }
 
-    if(numeropagina > list_size(archivo->paginas)) return NULL; //Si pide una pagina mas grande que la tabla voy a segfault
+    if(numeropagina > list_size(archivo->paginas)) {
+        // es mas chica la tabla de paginas
+        // pedir actualizacion de tabla de pag a storage
+        
+    }
+    // return NULL; //Si pide una pagina mas grande que la tabla voy a segfault
 
     //Ahora que chequeamos si el archivo esta en memoria, vemos si está presente la pag y la retorna
     pag = list_get(archivo->paginas, numeropagina);
