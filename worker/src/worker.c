@@ -485,13 +485,13 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
         enviar_struct(msg, fd_storage);
     
 
-        int cod_op = recibir_operacion(fd_storage);
-        struct MyStructureMessage* recibido = recibir_struct(fd_storage);
-        if(recibido->response == ERROR){
-            errorDeQuery = true;
-            log_info(worker_log, "%s", recibido->text);
-            ejecutarEND();
-        }
+    int cod_op = recibir_operacion(fd_storage);
+    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+    if(recibido->response == ERROR){
+        errorDeQuery = true;
+        log_info(worker_log, "%s", recibido->text);
+        ejecutarEND();
+    }
     }
     //Ahora eliminamos todas sus pags activas de memoria interna
     //Busco donde esta ese file y tag en memoria (Extraído de ejecutarFlush)

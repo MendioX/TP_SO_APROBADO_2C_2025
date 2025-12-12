@@ -241,6 +241,13 @@ pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina){
         }
     }
 
+    //Si no esta el archivo retorno asi no tira segfault
+    if(!archivo || numeropagina < 0){
+        return NULL;
+    }
+
+    if(numeropagina > list_size(archivo->paginas)) return NULL; //Si pide una pagina mas grande que la tabla voy a segfault
+
     //Ahora que chequeamos si el archivo esta en memoria, vemos si está presente la pag y la retorna
     pag = list_get(archivo->paginas, numeropagina);
     if (pag->numPagina == numeropagina && pag->presente){
@@ -268,8 +275,8 @@ pagina* obtenerPagina(char* file, char* tag, int numeropagina){ //FUNCION CLAVE.
 
 void* pageFault (char* file, char* tag, int numeropagina){
     //Hay que llamar a storage para que me pase esas paginas faltantes
+   
     //Primero chequeo si hay marcos libres
-
     sem_wait(&semaforo_memoria);
     bool seAplicoReemplazo = false;
     int marcolibre = -1;
@@ -291,7 +298,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     struct MyStructureMessage* msg = crear_mensaje();
     msg->message_code = COD_2; //Voy a usar COD_2 para decirle que necesito una pagina
     msg->request = PAGE_FAULT;
-    msg->INFOWorkerStorage.instruccion = READ; //PUEDE SER PAGE_FAULT 
+    msg->INFOWorkerStorage.instruccion = READ; 
     msg->query_id = loguearIDQuery;
     msg->query_name = file;
     msg->INFOWorkerStorage.tag = tag;
@@ -310,7 +317,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
 
     //Ya recibi un struct con la pagina que necesitaba y su contenido, tengo que meter el contenido en el malloc de memoria y asociar la pagina al file
     memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), recibido->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
-    usleep(RETARDO_MEMORIA);
+    usleep(RETARDO_MEMORIA * 1000);
 
     pagina* pag = NULL;
     //busco el filetag en memoria para asignarle marco a la pagina
