@@ -468,8 +468,8 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                             msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
                                             enviar_struct(msg_response, fd_cliente);
                                             
-                                            pthread_mutex_unlock(&mutex_tabla_hash);
-                                            pthread_mutex_unlock(&mutex_bitmap);
+                                            // pthread_mutex_unlock(&mutex_tabla_hash);
+                                            // pthread_mutex_unlock(&mutex_bitmap);
                                             unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                             break; 
 
@@ -483,8 +483,8 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                             msg_response->text = "YA EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
                                             enviar_struct(msg_response, fd_cliente);
                                             
-                                            pthread_mutex_unlock(&mutex_tabla_hash);
-                                            pthread_mutex_unlock(&mutex_bitmap);
+                                                // pthread_mutex_unlock(&mutex_tabla_hash);
+                                                // pthread_mutex_unlock(&mutex_bitmap);
                                             unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                             break; 
 
