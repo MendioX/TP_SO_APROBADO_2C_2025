@@ -134,11 +134,19 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
     msg->query_name = string_duplicate(archivo->file);
     msg->INFOWorkerStorage.tag = string_duplicate(archivo->tag);
     msg->INFOWorkerStorage.tamanio = MEMORIA->tamanioPagina;
-
+    msg->INFOWorkerStorage.direccion = pagina->numPagina;
     //Tengo que hacer aritmetica de punteros, a la pagina le saco el marco, lo multiplico por tam pagina. Esa es la base
     //Todo el recorrido va a ser tamaño de pagina, que esta guardado en msg->info->tamanio
 
-    msg->INFOWorkerStorage.contenido = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
+    char* origen = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
+
+        msg->INFOWorkerStorage.contenido = malloc(MEMORIA->tamanioPagina +1);  // +1 si querés terminar con '\0'
+
+        memcpy(msg->INFOWorkerStorage.contenido, origen, MEMORIA->tamanioPagina);
+       
+        msg->INFOWorkerStorage.contenido[MEMORIA->tamanioPagina] = '\0';
+
+            // msg->INFOWorkerStorage.contenido = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
 
     enviar_struct(msg, fd_storage); //Lo mandamos
     pagina->modificada = false; //ya lo flusheamos, cambiamos el bit de modificado

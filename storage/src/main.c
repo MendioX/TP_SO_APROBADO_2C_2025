@@ -566,7 +566,7 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     
 
                                     
-                                    if(guardar_contenido_del_bloque(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, msj_recibido->INFOWorkerStorage.contenido, fd_cliente)){
+                                    if(guardar_contenido_del_bloque(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.direccion, fd_cliente)){
 
                                             msg_response->modulo_name = STORAGE;
                                             msg_response->response = OK;
