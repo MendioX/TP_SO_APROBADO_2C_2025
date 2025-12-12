@@ -460,7 +460,7 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
     }
 
     //Como no se haran mas cambios podemos eliminar el file:tag de memoria
-    ejecutarDELETE(msg); //Aca como instruccion == COMMIT no se le va a mandar una instruccion de borrar file:tag a storage
+    //ejecutarDELETE(msg); //Aca como instruccion == COMMIT no se le va a mandar una instruccion de borrar file:tag a storage
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <COMMIT>", loguearIDQuery);
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
@@ -483,16 +483,16 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
 
     if(msg->INFOWorkerStorage.instruccion == DELETE){ //Este if lo agregué para poder llamar a la funcion en ejecutarCOMMIT sin que le pida a storage borrarlo
         enviar_struct(msg, fd_storage);
-    }
+    
 
-    int cod_op = recibir_operacion(fd_storage);
-    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
-    if(recibido->response == ERROR){
-        errorDeQuery = true;
-        log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
+        int cod_op = recibir_operacion(fd_storage);
+        struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+        if(recibido->response == ERROR){
+            errorDeQuery = true;
+            log_info(worker_log, "%s", recibido->text);
+            ejecutarEND();
+        }
     }
-
     //Ahora eliminamos todas sus pags activas de memoria interna
     //Busco donde esta ese file y tag en memoria (Extraído de ejecutarFlush)
     for (int i = 0; i < list_size(MEMORIA->filesActivos); i++){
@@ -556,8 +556,12 @@ void ejecutarEND(){
         msg->message_code = COD_2; //Si termino porque fue desalojada le mando COD_2 (no se si sirve esta diferenciacion)
          msg->request = INTERRUPT;
         msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
+        msg->query_pc = lineaActual;
         desalojado = true;
         log_info(worker_log, "## Query <%d>: Desalojada por pedido del Master", loguearIDQuery);
+    }else{
+        msg->request = END_QUERY;
+        msg->query_pc = lineaActual;
     }
     
     enviar_struct(msg, fd_master);

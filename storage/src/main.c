@@ -347,6 +347,9 @@ void *atender_peticiones(void *fd_cliente_conectado)
         break;
 
         case PAQUETE: // inic case PAQUETE
+
+         usleep(RETARDO_OPERACION * 1000);
+         
             switch (msj_recibido->message_code)
                 {
                 case COD_1: // inic case COD_1
