@@ -112,7 +112,7 @@ while (true)
             
 
 						conexion_t* nueva = malloc(sizeof(conexion_t));
-						nueva->id =  msj_recibido->modulo_name == QUERY ? string_itoa(id_global_counter) : string_itoa(id_global_counter_workers);
+						nueva->id =  msj_recibido->modulo_name == QUERY ? (id_global_counter) : (id_global_counter_workers);
 						nueva->fd = fd_nuevo_cliente;
 						nueva->module_name = msj_recibido->modulo_name;
 						nueva->active = true; 
@@ -165,7 +165,7 @@ while (true)
 
 
 						
-                         log_status_queues();
+                        //  log_status_queues();
 					break;
 
 
@@ -269,7 +269,7 @@ void planificar_prioridades() {
 
                 // worker_element->libre = false;
                 // worker_element->query_asignada = q_ready_elem->id;
-			log_status_queues();
+			// log_status_queues();
 
         } else {
             // ❌ No hay workers libres → evaluar desalojo
@@ -297,7 +297,7 @@ void planificar_prioridades() {
 
                 if (worker_desalojo->libre == true)
                 {
-                    log_status_queues();
+                    // log_status_queues();
                     worker_desalojo->query_asignada = q_ready_elem->id;
                      enviar_query_a_worker(worker_desalojo, q_ready_elem); 
                 }else{
@@ -848,7 +848,7 @@ void update_by_end(int id_query , int pc_update){
         // free(msg);
         close(conn->fd);
     }
-    log_status_queues();
+    // log_status_queues();
 }
 
 void update_by_interrupt (int id_query , int pc_update){
@@ -1094,7 +1094,7 @@ void update_by_disconnect_query(int id_query) {
         "Query <%d> movida a EXIT por desconexión del módulo QUERY (motivo: cliente desconectado)",
         id_query);
 
-    log_status_queues();
+    //  log_status_queues();
 }
 
 

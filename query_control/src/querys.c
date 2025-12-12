@@ -72,6 +72,10 @@ void * hilo_query(){
 		int cod_op = recibir_operacion(fd_sv_master);
 
     switch (cod_op) {
+
+		case DESCONEXION:
+			log_info(query_log,"FIN POR DESCONEXION DEL MASTER");
+		return NULL;
         case MENSAJE:
             log_info(query_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
             break;
