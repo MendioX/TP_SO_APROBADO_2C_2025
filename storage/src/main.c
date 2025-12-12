@@ -524,6 +524,10 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     }
                                 update_metadata(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag , -1 , "COMMITED");
 
+                                msg_response->modulo_name = STORAGE;
+                                msg_response->response = OK;
+                                 
+                                enviar_struct(msg_response, fd_cliente);
                                 unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
 
                                 //dump_bitmap();
