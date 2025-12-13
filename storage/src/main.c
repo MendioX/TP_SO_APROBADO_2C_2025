@@ -600,6 +600,18 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                     //  pthread_mutex_lock(&mutex_bitmap);
                                     // pthread_mutex_lock(&mutex_tabla_hash);
 
+                                    if(!existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
+                                           
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
                                        
                                    if(enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, fd_cliente)){
                                     log_info(storage_log, "##<%d> - Bloque Lógico Leído <%s>:%s> - Número de Bloque: <%d>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion);
@@ -614,6 +626,18 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                       lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                     // pthread_mutex_lock(&mutex_bitmap);
                                     // pthread_mutex_lock(&mutex_tabla_hash);
+                                    if(!existe_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag)){
+
+                                            msg_response->modulo_name = STORAGE;
+                                            msg_response->response = ERROR;
+                                            msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR"; 
+                                            enviar_struct(msg_response, fd_cliente);
+
+                                           
+                                            unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                            break; 
+
+                                    }
                                     
                                    if(enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, fd_cliente)){
                                     log_info(storage_log, "##<%d> - Bloque Lógico Leído <%s>:%s> - Número de Bloque: <%d>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion);

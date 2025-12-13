@@ -61,7 +61,7 @@ void iniciar_config()
 
 void *worker_main() {
 
-    pthread_t hiloEjecucion;
+   
     ejecutando = false;
 
     log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK, inicializada memoria intera");
@@ -98,6 +98,7 @@ void *worker_main() {
                     if(ejecutando == false){
                         programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
                         loguearIDQuery = recibido->query_id;
+                        pthread_t hiloEjecucion;
                         pthread_create(&hiloEjecucion, NULL, queryControl, (void*)copia);
                         pthread_detach(hiloEjecucion);
                         free(recibido);
@@ -698,7 +699,10 @@ void* queryControl(void* arg){
 
     while (fgets(buffer, sizeof(buffer), f)) {
         
-         if(desalojado == true) return NULL;
+         if(desalojado == true){
+            desalojado = false;
+            return NULL;
+         } 
         
         msg = leerInstruccion(buffer); //devuelve msg para guardar la info que lee la funcion en algun lado y poder meterle todo al switch directo. Además como es posible que le mandemos esa info a storage puede servir
         //Ya esta toda la información necesaria guardada en la estructura msg.

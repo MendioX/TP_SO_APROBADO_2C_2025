@@ -561,6 +561,9 @@ void* hilo_response_worker(void* arg){
 					/* Codigo para finalizar QUERY */
                     log_info(master_log,"EJECUTANDO - update_by_end ");
                     update_by_end(w->query_asignada , msj_recibido->query_pc);
+                    if (sem_trywait(&sem_worker_libre_desalojado) == 0) {
+                    
+                    } else {sem_post(&sem_worker_libre_desalojado);}
 					
 					return;
 
