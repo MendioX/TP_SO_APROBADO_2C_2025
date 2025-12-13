@@ -204,7 +204,7 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
 }
 
 void ejecutarTRUNCATE(struct MyStructureMessage* msg){
-
+    if(errorDeQuery == true) return;
     if(msg->INFOWorkerStorage.instruccion == TRUNCATE){
         //Nuevamente se le manda un msg a storage, no se aclara que sucede si el tamaño no es multiplo del bloque (worker no se encarga de eso supongo)
         enviar_struct(msg, fd_storage);
@@ -261,6 +261,7 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
 }
 
 void ejecutarWRITE(struct MyStructureMessage* msg){
+    if(errorDeQuery == true) return;
     //Igual que en READ, hay que buscar primero si ya tenemos el FILE TAG en memoria, para eso obtenemos el n° de pagina y el offset a partir del cual se quiere escribir
 
     int numPagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
@@ -324,6 +325,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
 }
 
 void ejecutarREAD(struct MyStructureMessage* msg){
+    if(errorDeQuery == true) return;
     imprimirMemoriaEnPantalla();
     int numPagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
     int offsetpagina = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
@@ -396,6 +398,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
 }
 
 void ejecutarTAG(struct MyStructureMessage* msg){
+    if(errorDeQuery == true) return;
     //Mandamos a storage para que sepa que tiene que crear ese nuevo file:tag
     enviar_struct(msg, fd_storage);
 
@@ -478,6 +481,7 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
 }
 
 void ejecutarFLUSH(struct MyStructureMessage* msg){
+    if(errorDeQuery == true) return;
     //Agarro solamente el File:Tag recibido y le hago flush a toda la tabla de ese file:tag que tengo en memoria
 
     //Busco donde esta ese file y tag en memoria (Extraído de la funcion buscarPaginaEnMemoria de memint)
@@ -490,6 +494,7 @@ void ejecutarFLUSH(struct MyStructureMessage* msg){
 }
 
 void ejecutarDELETE(struct MyStructureMessage* msg){
+    if(errorDeQuery == true) return;
     //Le decimos a storage que se debe eliminar el file:tag que se indicó
 
     if(msg->INFOWorkerStorage.instruccion == DELETE){ //Este if lo agregué para poder llamar a la funcion en ejecutarCOMMIT sin que le pida a storage borrarlo
