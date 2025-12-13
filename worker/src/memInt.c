@@ -5,7 +5,7 @@ sem_t semaforo_memoria;
 //Capaz conviene o armar una lista con cada file:tag para saber cantidad de paginas o directamente agregarlo al struct
 
 void inicializarMemoriaInterna (){
-    sem_init(&semaforo_memoria, 0, 1);
+        // sem_init(&semaforo_memoria, 0, 1);
     // MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl
     MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
 
@@ -45,7 +45,7 @@ void finalizarMemoriaInterna() {
     free(MEMORIA->bitmap);
     free(MEMORIA->Memoria);
     free(MEMORIA);
-    sem_destroy(&semaforo_memoria);
+    // sem_destroy(&semaforo_memoria);
 }
 
 //-------------------------------------------------------------FUNCIONES DE PAGINACIÓN----------------------------------------------------------------------------
@@ -288,7 +288,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //Hay que llamar a storage para que me pase esas paginas faltantes
    
     //Primero chequeo si hay marcos libres
-    sem_wait(&semaforo_memoria);
+        // sem_wait(&semaforo_memoria);
     bool seAplicoReemplazo = false;
     int marcolibre = -1;
     for(int i=0; i< MEMORIA->cantMarcos ; i++){
@@ -363,7 +363,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     free(msg);
     free(recibido);
     
-    sem_post(&semaforo_memoria);
+    // sem_post(&semaforo_memoria);
 
     return NULL;
 }
