@@ -179,17 +179,18 @@ void flushearArchivo(file_en_memoria* archivo){
 //-----------------------------------------------------Instrucciones--------------------------------------------------------
 
 void ejecutarCREATE(struct MyStructureMessage* msg){
-    //Le mando a storage que se tiene que crear un file con nombre y tag:
-    enviar_struct(msg, fd_storage);
-    
-   int cod_op = recibir_operacion(fd_storage);
-   struct MyStructureMessage* recibido = recibir_struct(fd_storage);
-    if(recibido->response == ERROR){
-        errorDeQuery = true;
-        log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
+    if(msg->INFOWorkerStorage.instruccion == CREATE){
+        //Le mando a storage que se tiene que crear un file con nombre y tag:
+        enviar_struct(msg, fd_storage);
+        
+        int cod_op = recibir_operacion(fd_storage);
+        struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+        if(recibido->response == ERROR){
+            errorDeQuery = true;
+            log_info(worker_log, "%s", recibido->text);
+            ejecutarEND();
+        }
     }
-
     //Creo una tabla de paginas vacía para ese file:tag
     file_en_memoria* archivo = malloc(sizeof(file_en_memoria));
     archivo->file = string_duplicate(msg->query_name);
@@ -198,20 +199,24 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
     archivo->tamanio = 0;  //0 porque hasta ahora esta vacío
     list_add(MEMORIA->filesActivos, archivo);
 
-   log_info(worker_log, "## Query <%d>: - Instrucción realizada: <CREATE>", loguearIDQuery);
+    if(msg->INFOWorkerStorage.instruccion == CREATE) log_info(worker_log, "## Query <%d>: - Instrucción realizada: <CREATE>", loguearIDQuery);
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarTRUNCATE(struct MyStructureMessage* msg){
-    //Nuevamente se le manda un msg a storage, no se aclara que sucede si el tamaño no es multiplo del bloque (worker no se encarga de eso supongo)
-    enviar_struct(msg, fd_storage);
-    
-    int cod_op = recibir_operacion(fd_storage);
-    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
-    if(recibido->response == ERROR){
-        errorDeQuery = true;
-        log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
+
+    if(msg->INFOWorkerStorage.instruccion == TRUNCATE){
+        //Nuevamente se le manda un msg a storage, no se aclara que sucede si el tamaño no es multiplo del bloque (worker no se encarga de eso supongo)
+        enviar_struct(msg, fd_storage);
+        
+        int cod_op = recibir_operacion(fd_storage);
+        struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+        if(recibido->response == ERROR){
+            errorDeQuery = true;
+            log_info(worker_log, "%s", recibido->text);
+            ejecutarEND();
+            return;
+        }
     }
 
     //Le creo la tabla de paginas al FILE:TAG (O si el nuevo tamaño es mas chico que el anterior, le elimino paginas)
@@ -244,12 +249,12 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
             if(paginaEliminada->presente){
                 MEMORIA->bitmap[paginaEliminada->marco] = 0;
             }
+            free(paginaEliminada);
         }
         ArchivoAlQueLeCreoLaTabla->tamanio = msg->INFOWorkerStorage.tamanio;
     }
 
-
-    log_info(worker_log, "## Query <%d>: - Instrucción realizada: <TRUNCATE>", loguearIDQuery);
+    if(msg->INFOWorkerStorage.instruccion == TRUNCATE) log_info(worker_log, "## Query <%d>: - Instrucción realizada: <TRUNCATE>", loguearIDQuery);
 
     
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
@@ -400,6 +405,7 @@ void ejecutarTAG(struct MyStructureMessage* msg){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
+        return;
     }
 
     //===================================================================================================================================
@@ -437,15 +443,20 @@ void ejecutarTAG(struct MyStructureMessage* msg){
 
 void ejecutarCOMMIT(struct MyStructureMessage* msg){
 
-    //Primero tenemos que flushear
+    //Primero tenemos que flushear (Solo si tengo al file en memoria, sino no tiene sentido y hago pagefault)
     //ejecutarFLUSH(msg);
         //Busco donde esta ese file y tag en memoria (Extraído de la funcion buscarPaginaEnMemoria de memint)
         file_en_memoria* archivoAFlushear;
         archivoAFlushear = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
-        flushearArchivo(archivoAFlushear); //mando todo el archivo, flushear se encarga de leer todas las pags de ese archivo
+        if(archivoAFlushear){
+            flushearArchivo(archivoAFlushear); //mando todo el archivo, flushear se encarga de leer todas las pags de ese archivo
 
-        log_info(worker_log, "## Query <%d>: - Instrucción realizada: <FLUSH>", loguearIDQuery);
-        if(interrumpido == true || errorDeQuery == true) ejecutarEND();
+            log_info(worker_log, "## Query <%d>: - Instrucción realizada: <FLUSH>", loguearIDQuery);
+            if(interrumpido == true || errorDeQuery == true) {
+                ejecutarEND();
+                return;
+            }
+        }
     //
 
     //Le enviamos a storage el mensaje de que se comittea
@@ -457,10 +468,10 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
+        return;
     }
 
     //Como no se haran mas cambios podemos eliminar el file:tag de memoria
-    //ejecutarDELETE(msg); //Aca como instruccion == COMMIT no se le va a mandar una instruccion de borrar file:tag a storage
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <COMMIT>", loguearIDQuery);
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
@@ -491,6 +502,7 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
+        return;
     }
     }
     //Ahora eliminamos todas sus pags activas de memoria interna
@@ -690,57 +702,15 @@ void* queryControl(void* arg){
         if(lineaActual < programCounter){
             continue;
         }
+
+        
         // existe la tabla sobre la que queremos trabajar?
         // si-> oramos normal
         //no ->pedir tamaño de tabla a storage y operamos
-        if(msg->INFOWorkerStorage.instruccion != CREATE){
-                int pag_aux = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
-
-            pagina* pag_exist =  buscarPaginaEnMemoria (msg->query_name ,msg->INFOWorkerStorage.tag, pag_aux);
-
-            if (!pag_exist){
-
-            struct MyStructureMessage* msg_tabla = crear_mensaje();
-                msg_tabla->query_name = msg->query_name;
-                msg_tabla->INFOWorkerStorage.tag = msg->INFOWorkerStorage.tag;
-                msg_tabla->message_code = COD_2;
-                msg_tabla->request = LENGHT_TABLA;
-
-                enviar_struct(msg_tabla, fd_storage);
-
-                int cod_op = recibir_operacion(fd_storage);
-                struct MyStructureMessage* recibido = recibir_struct(fd_storage);
-
-                if (recibido->response == ERROR)
-                {
-                    errorDeQuery = true;
-                    log_info(worker_log, "%s",recibido->text);
-                    ejecutarEND();
-                    
-
-                                //Libero todo lo que tuve que duplicar en la funcion leer (son todos tipo char* (file, tag, contenido, filedestino, tagdestino) )
-                                if (msg->INFOWorkerStorage.instruccion != END){
-                                    free(msg->query_name); //file
-                                    free(msg->INFOWorkerStorage.tag); //tag
-                                    //Si libera algo que no se modifico tira error asi que solamente lo libero en estos casos
-                                    if(msg->INFOWorkerStorage.instruccion == WRITE) free(msg->INFOWorkerStorage.contenido); //contenido
-                                    if(msg->INFOWorkerStorage.instruccion == TAG){
-                                        free(msg->text); //filedestino
-                                        free(msg->INFOWorkerStorage.tagdestino); //tagdestino
-                                             }       
-                                  }
-                            free(msg);
-                            lineaActual++;
-                            continue;
-                 } else {
-                    //ejecutar logica cracion de tabla
-                    msg_tabla->INFOWorkerStorage.tamanio; // cantidad de bloques logicos del proceso
-                 }
-                
-
-
-            }
-            }
+        if(msg->INFOWorkerStorage.instruccion != CREATE && msg->INFOWorkerStorage.instruccion != END && msg->INFOWorkerStorage.instruccion != COMMIT){
+            int pag_aux = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
+            obtenerPagina(msg->query_name ,msg->INFOWorkerStorage.tag, pag_aux);
+        } //NOTA: Excluí COMMIT porque FLUSHEA solo si ya tengo el archivo en memoria, si no lo tengo no tengo que actualizar tabla de paginas ni nada (porque no voy a tener nada en memoria q flushear)
         
         
         switch (msg->INFOWorkerStorage.instruccion) {
@@ -814,12 +784,4 @@ void imprimirMemoriaEnPantalla(){
         }
     }
     printf("\n==================================\n");
-}
-
-file_en_memoria* buscarFileTagEnMemoria(char* file, char* tag) {
-    for (int i = 0; i < list_size(MEMORIA->filesActivos); i++) {
-        file_en_memoria* aux = list_get(MEMORIA->filesActivos, i);
-        if (strcmp(aux->file, file) == 0 && strcmp(aux->tag, tag) == 0) return aux;
-    }
-    return NULL;
 }

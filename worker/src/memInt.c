@@ -242,15 +242,10 @@ pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina){
     }
 
     //Si no esta el archivo retorno asi no tira segfault
-    if(!archivo || numeropagina < 0){
+    if(!archivo || numeropagina < 0 || numeropagina > list_size(archivo->paginas)){
         return NULL;
     }
 
-    if(numeropagina > list_size(archivo->paginas)) {
-        // es mas chica la tabla de paginas
-        // pedir actualizacion de tabla de pag a storage
-        
-    }
     // return NULL; //Si pide una pagina mas grande que la tabla voy a segfault
 
     //Ahora que chequeamos si el archivo esta en memoria, vemos si está presente la pag y la retorna
@@ -260,6 +255,14 @@ pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina){
     }
     
     return NULL; //Si no encontro devuelve NULL
+}
+
+file_en_memoria* buscarFileTagEnMemoria(char* file, char* tag) {
+    for (int i = 0; i < list_size(MEMORIA->filesActivos); i++) {
+        file_en_memoria* aux = list_get(MEMORIA->filesActivos, i);
+        if (strcmp(aux->file, file) == 0 && strcmp(aux->tag, tag) == 0) return aux;
+    }
+    return NULL;
 }
 
 pagina* obtenerPagina(char* file, char* tag, int numeropagina){ //FUNCION CLAVE. Va a buscar una pagina y la retorna si esta activa para el archivo indicado, si no está => pagefault
@@ -318,6 +321,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
+        return;
     }
 
     //Ya recibi un struct con la pagina que necesitaba y su contenido, tengo que meter el contenido en el malloc de memoria y asociar la pagina al file
@@ -328,6 +332,15 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //busco el filetag en memoria para asignarle marco a la pagina
     file_en_memoria* archivo = NULL;
     archivo = buscarFileTagEnMemoria(file, tag);
+        if(!archivo){ //Si no hay archivo es porque no lo tengo en memoria y esta en storage, sino habria mandado ERROR
+            msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
+            msg->query_name = file;
+            msg->INFOWorkerStorage.tag = tag;
+            msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
+            ejecutarCREATE(msg);
+        }
+    archivo = buscarFileTagEnMemoria(file, tag);
+    ejecutarTRUNCATE(msg); //Si el tamaño estaba bien va a entrar pero no va a cambiar nada
     pag = list_get(archivo->paginas, numeropagina);
     pag->bitUso = 1;
     pag->modificada=false;

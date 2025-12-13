@@ -611,17 +611,48 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                 break;
 
                                 case PAGE_FAULT:
-                                    lock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
-                                    // pthread_mutex_lock(&mutex_bitmap);
-                                    // pthread_mutex_lock(&mutex_tabla_hash);
-                                    
-                                   if(enviar_bloque_logico_worker(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag,msj_recibido->INFOWorkerStorage.direccion, fd_cliente)){
-                                    log_info(storage_log, "##<%d> - Bloque Lógico Leído <%s>:%s> - Número de Bloque: <%d>",msj_recibido->query_id, msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag, msj_recibido->INFOWorkerStorage.direccion);
-                                    }
-                                    // pthread_mutex_unlock(&mutex_bitmap);
-                                    // pthread_mutex_unlock(&mutex_tabla_hash);
-                                    unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
+                                    lock_file_tag(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);
 
+                                    // 1. Obtener tamaño total en bytes
+                                    int size_bytes = tamanio_tag(
+                                        msj_recibido->query_name,
+                                        msj_recibido->INFOWorkerStorage.tag
+                                    );
+
+                                    if(size_bytes < 0)
+                                    {
+                                        msg_response->modulo_name = STORAGE;
+                                        msg_response->response = ERROR;
+                                        msg_response->text = "NO EXISTE EL FILE:TAG SOLICITADO - FINALIZAR";
+
+                                        enviar_struct(msg_response, fd_cliente);
+                                        unlock_file_tag(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);
+                                        break;
+                                    }
+
+                                    // 2. Calcular bloques totales (USAR BLOCK_SIZE_INT)
+                                    int total_bloques = (size_bytes + BLOCK_SIZE_INT - 1) / BLOCK_SIZE_INT;
+
+                                    // 3. Guardarlo en la estructura de respuesta
+                                    msg_response->INFOWorkerStorage.tamanio = total_bloques;
+
+                                    // 4. Leer bloque lógico solicitado
+                                    if(enviar_bloque_logico_worker(
+                                        msj_recibido->query_name,
+                                        msj_recibido->INFOWorkerStorage.tag,
+                                        msj_recibido->INFOWorkerStorage.direccion,
+                                        fd_cliente))
+                                    {
+                                        log_info(storage_log,
+                                            "##<%d> - Bloque Lógico Leído <%s>:%s> - Número de Bloque: <%d>",
+                                            msj_recibido->query_id,
+                                            msj_recibido->query_name,
+                                            msj_recibido->INFOWorkerStorage.tag,
+                                            msj_recibido->INFOWorkerStorage.direccion
+                                        );
+                                    }
+
+                                    unlock_file_tag(msj_recibido->query_name, msj_recibido->INFOWorkerStorage.tag);
                                 break;
 
                                 case LENGHT_TABLA:
