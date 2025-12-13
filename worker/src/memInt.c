@@ -238,22 +238,25 @@ pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina){
         file_en_memoria* archivo_actual = list_get(MEMORIA->filesActivos, i); //Temporal para ir haciendo las comparaciones
         if (string_equals_ignore_case(archivo_actual->file, file) && string_equals_ignore_case(archivo_actual->tag, tag)){
             archivo = archivo_actual;  //El archivo buscado si esta en memoria
+            break;
         }
     }
 
     //Si no esta el archivo retorno asi no tira segfault
-    if(!archivo || numeropagina < 0 || numeropagina > list_size(archivo->paginas)){
+    if(!archivo || numeropagina < 0 || numeropagina >= list_size(archivo->paginas)){
         return NULL;
     }
 
     // return NULL; //Si pide una pagina mas grande que la tabla voy a segfault
 
     //Ahora que chequeamos si el archivo esta en memoria, vemos si está presente la pag y la retorna
-    pag = list_get(archivo->paginas, numeropagina);
-    if (pag->numPagina == numeropagina && pag->presente){
-        return pag;
+    if(list_size(archivo->paginas) > 0){
+        pag = list_get(archivo->paginas, numeropagina);
+        if (pag->numPagina == numeropagina && pag->presente){
+            return pag;
+        }
     }
-    
+
     return NULL; //Si no encontro devuelve NULL
 }
 
