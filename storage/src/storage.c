@@ -392,3 +392,42 @@ bool is_commited(char* nombre_file , char* tag){
 
   
 }
+
+
+
+
+int tamanio_tag(char* file, char* tag)
+{
+    int cantidad = 0;
+
+    // Obtener path al metadata
+    char* path_meta = generar_path_metadata(file, tag);
+    t_config* cfg = config_create(path_meta);
+
+    if (cfg == NULL) {
+        log_error(storage_log, "tamanio_tag: No se pudo abrir metadata %s:%s", file, tag);
+        free(path_meta);
+        return -1;
+    }
+
+    // Obtener array de bloques
+    char** bloques = config_get_array_value(cfg, "BLOCKS");
+
+    if (bloques == NULL) {
+        log_error(storage_log, "tamanio_tag: Metadata sin campo BLOCKS en %s:%s", file, tag);
+        config_destroy(cfg);
+        free(path_meta);
+        return -1;
+    }
+
+    // Contar elementos del array
+    for (int i = 0; bloques[i] != NULL; i++) {
+        cantidad++;
+    }
+
+    // Limpieza
+    config_destroy(cfg);
+    free(path_meta);
+
+    return cantidad;
+}

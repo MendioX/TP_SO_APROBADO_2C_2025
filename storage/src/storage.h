@@ -159,4 +159,6 @@ char* generar_path_logical(char* nombre_file, char* tag) ;
 
  bool is_commited(char* nombre_file , char* tag);
 
+ int tamanio_tag(char* file, char* tag);
+
 #endif

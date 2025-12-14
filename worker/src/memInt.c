@@ -5,7 +5,7 @@ sem_t semaforo_memoria;
 //Capaz conviene o armar una lista con cada file:tag para saber cantidad de paginas o directamente agregarlo al struct
 
 void inicializarMemoriaInterna (){
-    sem_init(&semaforo_memoria, 0, 1);
+        // sem_init(&semaforo_memoria, 0, 1);
     // MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl
     MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
 
@@ -45,7 +45,7 @@ void finalizarMemoriaInterna() {
     free(MEMORIA->bitmap);
     free(MEMORIA->Memoria);
     free(MEMORIA);
-    sem_destroy(&semaforo_memoria);
+    // sem_destroy(&semaforo_memoria);
 }
 
 //-------------------------------------------------------------FUNCIONES DE PAGINACIÓN----------------------------------------------------------------------------
@@ -238,16 +238,34 @@ pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina){
         file_en_memoria* archivo_actual = list_get(MEMORIA->filesActivos, i); //Temporal para ir haciendo las comparaciones
         if (string_equals_ignore_case(archivo_actual->file, file) && string_equals_ignore_case(archivo_actual->tag, tag)){
             archivo = archivo_actual;  //El archivo buscado si esta en memoria
+            break;
         }
     }
 
-    //Ahora que chequeamos si el archivo esta en memoria, vemos si está presente la pag y la retorna
-    pag = list_get(archivo->paginas, numeropagina);
-    if (pag->numPagina == numeropagina && pag->presente){
-        return pag;
+    //Si no esta el archivo retorno asi no tira segfault
+    if(!archivo || numeropagina < 0 || numeropagina >= list_size(archivo->paginas)){
+        return NULL;
     }
-    
+
+    // return NULL; //Si pide una pagina mas grande que la tabla voy a segfault
+
+    //Ahora que chequeamos si el archivo esta en memoria, vemos si está presente la pag y la retorna
+    if(list_size(archivo->paginas) > 0){
+        pag = list_get(archivo->paginas, numeropagina);
+        if (pag->numPagina == numeropagina && pag->presente){
+            return pag;
+        }
+    }
+
     return NULL; //Si no encontro devuelve NULL
+}
+
+file_en_memoria* buscarFileTagEnMemoria(char* file, char* tag) {
+    for (int i = 0; i < list_size(MEMORIA->filesActivos); i++) {
+        file_en_memoria* aux = list_get(MEMORIA->filesActivos, i);
+        if (strcmp(aux->file, file) == 0 && strcmp(aux->tag, tag) == 0) return aux;
+    }
+    return NULL;
 }
 
 pagina* obtenerPagina(char* file, char* tag, int numeropagina){ //FUNCION CLAVE. Va a buscar una pagina y la retorna si esta activa para el archivo indicado, si no está => pagefault
@@ -268,9 +286,9 @@ pagina* obtenerPagina(char* file, char* tag, int numeropagina){ //FUNCION CLAVE.
 
 void* pageFault (char* file, char* tag, int numeropagina){
     //Hay que llamar a storage para que me pase esas paginas faltantes
+   
     //Primero chequeo si hay marcos libres
-
-    sem_wait(&semaforo_memoria);
+        // sem_wait(&semaforo_memoria);
     bool seAplicoReemplazo = false;
     int marcolibre = -1;
     for(int i=0; i< MEMORIA->cantMarcos ; i++){
@@ -291,7 +309,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     struct MyStructureMessage* msg = crear_mensaje();
     msg->message_code = COD_2; //Voy a usar COD_2 para decirle que necesito una pagina
     msg->request = PAGE_FAULT;
-    msg->INFOWorkerStorage.instruccion = READ; //PUEDE SER PAGE_FAULT 
+    msg->INFOWorkerStorage.instruccion = READ; 
     msg->query_id = loguearIDQuery;
     msg->query_name = file;
     msg->INFOWorkerStorage.tag = tag;
@@ -306,16 +324,26 @@ void* pageFault (char* file, char* tag, int numeropagina){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
+        return;
     }
 
     //Ya recibi un struct con la pagina que necesitaba y su contenido, tengo que meter el contenido en el malloc de memoria y asociar la pagina al file
     memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), recibido->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
-    usleep(RETARDO_MEMORIA);
+    usleep(RETARDO_MEMORIA * 1000);
 
     pagina* pag = NULL;
     //busco el filetag en memoria para asignarle marco a la pagina
     file_en_memoria* archivo = NULL;
     archivo = buscarFileTagEnMemoria(file, tag);
+        if(!archivo){ //Si no hay archivo es porque no lo tengo en memoria y esta en storage, sino habria mandado ERROR
+            msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
+            msg->query_name = file;
+            msg->INFOWorkerStorage.tag = tag;
+            msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
+            ejecutarCREATE(msg);
+        }
+    archivo = buscarFileTagEnMemoria(file, tag);
+    ejecutarTRUNCATE(msg); //Si el tamaño estaba bien va a entrar pero no va a cambiar nada
     pag = list_get(archivo->paginas, numeropagina);
     pag->bitUso = 1;
     pag->modificada=false;
@@ -335,7 +363,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     free(msg);
     free(recibido);
     
-    sem_post(&semaforo_memoria);
+    // sem_post(&semaforo_memoria);
 
     return NULL;
 }
