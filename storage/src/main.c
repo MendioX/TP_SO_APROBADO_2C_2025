@@ -316,7 +316,23 @@ void *atender_peticiones(void *fd_cliente_conectado)
     { // inic while inic
         op_code cod_op = recibir_operacion(fd_cliente);
         log_info(storage_log, "Se recibe una operacion");
-        struct MyStructureMessage *msj_recibido = recibir_struct(fd_cliente);
+
+
+        switch (cod_op)
+        { // inic switch cod_op
+        case DESCONEXION:
+            cant_workers--;
+            log_info(storage_log, "Se perdio conexion con Worker, finalizando Hilo para el fd = %d", fd_cliente);
+            return NULL;
+        break;
+
+        case MENSAJE:
+            log_info(storage_log, "NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
+        break;
+
+        case PAQUETE: // inic case PAQUETE
+
+     struct MyStructureMessage *msj_recibido = recibir_struct(fd_cliente);
 
         log_info(storage_log, "%d\n%d\n%d\n%d\n%d\n%d\n%s\n%s\n%d\n%d\n%d\n%s\n%s\n%s\n",                               
                  msj_recibido->message_code,//int
@@ -334,19 +350,6 @@ void *atender_peticiones(void *fd_cliente_conectado)
                  msj_recibido->INFOWorkerStorage.tagdestino, //char*
                  msj_recibido->INFOWorkerStorage.contenido //char*
                  );
-
-        switch (cod_op)
-        { // inic switch cod_op
-        case DESCONEXION:
-            cant_workers--;
-            log_info(storage_log, "Se perdio conexion con Worker, finalizando Hilo para el fd = %d", fd_cliente);
-        break;
-
-        case MENSAJE:
-            log_info(storage_log, "NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
-        break;
-
-        case PAQUETE: // inic case PAQUETE
 
          usleep(RETARDO_OPERACION * 1000);
          

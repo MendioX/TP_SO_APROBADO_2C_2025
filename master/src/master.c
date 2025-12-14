@@ -153,6 +153,7 @@ while (true)
 										nuevo->libre = true;  // al inicio lo podés marcar como libre
                                         nuevo->worker_id = msj_recibido->worker_id;
                                         nuevo->conexion_id = id_global_counter_workers;
+                                        nuevo->desalojar = false;
 											list_add(lista_workers, nuevo);
 
 											sem_post(&sem_worker_libre);
@@ -241,6 +242,7 @@ void planificar_prioridades() {
         // Espera hasta que haya al menos una query lista
 
         sem_wait(&sem_query_ready);
+         log_info(master_log,"entró planificador ->sem_query_ready");
         pthread_mutex_lock(&mutex_plani_desalojo);
         // Tomamos la query de mayor prioridad en READY
         pthread_mutex_lock(&mutex_ready);
@@ -263,7 +265,7 @@ void planificar_prioridades() {
             //  Hay un worker libre → la ejecutamos directamente
             asignar_a_worker_libre(worker_element,q_ready_elem);
 			// asignar_a_worker(q_ready_elem);
-
+             log_info(master_log,"worker_element id=%d , libre=%d",worker_element->worker_id , worker_element->libre );
             q_ready_elem->estado = STATE_EXEC;
             mover_query_a_exec(q_ready_elem); // movemos de ready a exec
 
@@ -288,6 +290,7 @@ void planificar_prioridades() {
 
                 pthread_mutex_lock(&mutex_workers);
                 worker* worker_desalojo = find_worker_by_query(q_exec_menor->id);
+                worker_desalojo->desalojar = true;
                 pthread_mutex_unlock(&mutex_workers);
                 desalojar_worker(worker_desalojo->fd); //mandamos el interrupt al worker
 
@@ -298,6 +301,8 @@ void planificar_prioridades() {
                 if (worker_desalojo->libre == true)
                 {
                     // log_status_queues();
+                    worker_desalojo->desalojar = false;
+                    worker_desalojo->libre = false;
                     worker_desalojo->query_asignada = q_ready_elem->id;
                      enviar_query_a_worker(worker_desalojo, q_ready_elem); 
                 }else{
@@ -319,7 +324,7 @@ void planificar_prioridades() {
             }
         }
     pthread_mutex_unlock(&mutex_plani_desalojo);
-
+    // log_status_queues();
     }
 }
 
@@ -547,7 +552,7 @@ void* hilo_response_worker(void* arg){
 			// update structs por desconexion del worker
 				
 			update_by_disconnect_worker(w->query_asignada); // manejamos la situacion con la query asignanda en ese momento.
-			return;
+			return NULL;
             break;
 			case MENSAJE:
 				log_info(master_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
@@ -561,11 +566,9 @@ void* hilo_response_worker(void* arg){
 					/* Codigo para finalizar QUERY */
                     log_info(master_log,"EJECUTANDO - update_by_end ");
                     update_by_end(w->query_asignada , msj_recibido->query_pc);
-                    if (sem_trywait(&sem_worker_libre_desalojado) == 0) {
                     
-                    } else {sem_post(&sem_worker_libre_desalojado);}
 					
-					return;
+					return NULL;
 
 
 				case DATA_READ:
@@ -581,7 +584,7 @@ void* hilo_response_worker(void* arg){
 				// hacer post a sem ready, marcar worker como libre.
                     update_by_interrupt(w->query_asignada, msj_recibido->query_pc );
                     sem_post(&sem_worker_libre_desalojado);
-                    return;
+                    return NULL;
 
 				break;
 
@@ -827,12 +830,22 @@ void update_by_end(int id_query , int pc_update){
             w->libre = true;
             w->query_asignada = -1;
              log_info(master_log,"## Se terminó la Query <%d> en el Worker <%d>",q_found->id,w->worker_id);
+
+             if (w->desalojar == true)
+                    {
+                        sem_post(&sem_worker_libre_desalojado);
+                    }else{
+                        sem_post(&sem_worker_libre); // aviso que liberamos worker
+                    }
             break;
         }
     }
+    
+    
+    
     pthread_mutex_unlock(&mutex_workers);
 
-    sem_post(&sem_worker_libre); // aviso que liberamos worker
+    
 
     // Enviar mensaje al QUERY correspondiente informando finalización
     

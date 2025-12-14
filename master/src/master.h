@@ -21,6 +21,7 @@ typedef struct {
     int fd;        // file descriptor del socket del worker
     bool libre;    // indica si está libre o no
     int query_asignada; // solo para tracking
+    bool desalojar;
 } worker;
 
 
