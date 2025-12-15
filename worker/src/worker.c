@@ -223,7 +223,7 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
     //Le creo la tabla de paginas al FILE:TAG (O si el nuevo tamaño es mas chico que el anterior, le elimino paginas)
     file_en_memoria* ArchivoAlQueLeCreoLaTabla = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
 
-    if(msg->INFOWorkerStorage.tamanio > ArchivoAlQueLeCreoLaTabla->tamanio){
+    if(msg->INFOWorkerStorage.tamanio > ArchivoAlQueLeCreoLaTabla->tamanio){ //AGREGO paginas (Crece la tabla)
 
         int cantEntradasAAgregar = (msg->INFOWorkerStorage.tamanio - ArchivoAlQueLeCreoLaTabla->tamanio) / MEMORIA->tamanioPagina;
 
@@ -236,13 +236,14 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
             agregarPaginaVacia->modificada = false;
             agregarPaginaVacia->presente = false;
             agregarPaginaVacia->numPagina = base + i;
-            agregarPaginaVacia->ultimo_acceso = 0;
+            agregarPaginaVacia->file = string_duplicate(msg->query_name);
+            agregarPaginaVacia->tag = string_duplicate(msg->INFOWorkerStorage.tag);
 
             list_add(ArchivoAlQueLeCreoLaTabla->paginas, agregarPaginaVacia);
         }
         ArchivoAlQueLeCreoLaTabla->tamanio = msg->INFOWorkerStorage.tamanio;
 
-    }  else if(msg->INFOWorkerStorage.tamanio < ArchivoAlQueLeCreoLaTabla->tamanio){
+    }  else if(msg->INFOWorkerStorage.tamanio < ArchivoAlQueLeCreoLaTabla->tamanio){ //ELIMINO paginas (Se achico la tabla)
         int paginasAEliminar = (ArchivoAlQueLeCreoLaTabla->tamanio - msg->INFOWorkerStorage.tamanio) / MEMORIA->tamanioPagina;
         for(int i = paginasAEliminar ; i>0 ; i--){
             int ultimaPagina = list_size (ArchivoAlQueLeCreoLaTabla ->paginas) - 1;
@@ -250,6 +251,8 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
             if(paginaEliminada->presente){
                 MEMORIA->bitmap[paginaEliminada->marco] = 0;
             }
+            free(paginaEliminada->file);
+            free(paginaEliminada->tag);
             free(paginaEliminada);
         }
         ArchivoAlQueLeCreoLaTabla->tamanio = msg->INFOWorkerStorage.tamanio;
@@ -303,11 +306,12 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
         //Aplicar retardo de memoria
         usleep(RETARDO_MEMORIA*1000);
 
-        //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK
-
+        //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK, y la pagina fue usada recientemente => la muevo al final de la lista de usadas
         pag->modificada = true;
         pag->bitUso = 1;
-        pag->ultimo_acceso = 0;
+        bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+        if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE LISTAPAGINASPRESENTES AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+        list_add(MEMORIA->listaPaginasPresentes, pag);
         
 
         //Si se llego hasta aca y sobra texto a copiar quedan pags por llenar, pasan las siguientes cosas:
@@ -350,7 +354,9 @@ void ejecutarREAD(struct MyStructureMessage* msg){
 
         //Como se leyó, fue usada, cambio el bitUSO
         pag->bitUso = 1;
-        pag->ultimo_acceso = 0;
+        bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+        if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE LISTAPAGINASPRESENTES AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+        list_add(MEMORIA->listaPaginasPresentes, pag);
         
         
 
@@ -430,7 +436,8 @@ void ejecutarTAG(struct MyStructureMessage* msg){
         agregarPaginaVacia->modificada = false;
         agregarPaginaVacia->presente = false;
         agregarPaginaVacia->numPagina = i;
-        agregarPaginaVacia->ultimo_acceso = 0;
+        agregarPaginaVacia->file = msg->text;
+        agregarPaginaVacia->tag = msg->INFOWorkerStorage.tagdestino;
 
         list_add(archivoClon->paginas, agregarPaginaVacia);
     }
@@ -502,14 +509,14 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
         enviar_struct(msg, fd_storage);
     
 
-    int cod_op = recibir_operacion(fd_storage);
-    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
-    if(recibido->response == ERROR){
-        errorDeQuery = true;
-        log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
-        return;
-    }
+        int cod_op = recibir_operacion(fd_storage);
+        struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+        if(recibido->response == ERROR){
+            errorDeQuery = true;
+            log_info(worker_log, "%s", recibido->text);
+            ejecutarEND();
+            return;
+        }
     }
     //Ahora eliminamos todas sus pags activas de memoria interna
     //Busco donde esta ese file y tag en memoria (Extraído de ejecutarFlush)
@@ -525,6 +532,8 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
 
                     log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, pagleida->marco, archivoAEliminar->file, archivoAEliminar->tag);
                 }
+                free(pagleida->file);
+                free(pagleida->tag);
                 free(pagleida);
             }
 
