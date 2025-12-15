@@ -301,7 +301,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
         log_info(worker_log, "## Query <%d>: Acción: <ESCRIBIR> - Dirección Física: <%d> - Valor: <%s>", loguearIDQuery, direccionFisica, contenidoEscrito);
 
         //Aplicar retardo de memoria
-        usleep(RETARDO_MEMORIA);
+        usleep(RETARDO_MEMORIA*1000);
 
         //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK
 
@@ -373,7 +373,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
         log_info(worker_log,"Query <%d>: Acción: <LEER> - Dirección Física: <%d> - Valor: <%s>", loguearIDQuery, direccionFisica, contenidoLeido);
 
         // Aplicar retardo de memoria
-        usleep(RETARDO_MEMORIA);
+        usleep(RETARDO_MEMORIA*1000);
 
         //Si se llego hasta aca y sobra texto a copiar quedan pags por llenar, pasan las siguientes cosas:
         //el offset en la pag pasa a ser 0, el numero de pagina aumenta, aparece un offset en el texto a copiar 
