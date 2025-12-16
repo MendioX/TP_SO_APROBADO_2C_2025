@@ -665,7 +665,7 @@ worker* find_worker_by_query(int query_id) {
     return list_find(lista_workers, _buscar_por_query_id);
 }
 
-void update_by_disconnect_worker(int id_query) {
+void update_by_disconnect_worker(int id_query ) {
  
  pthread_mutex_lock(&mutex_conexiones);
  pthread_mutex_lock(&mutex_workers);
@@ -962,8 +962,47 @@ void* hilo_monitor_conexiones(void* _) {
             if (conn == NULL || !conn->active) continue;
 
             // 🔥 Solo procesamos los módulos QUERY
-            if (conn->module_name != QUERY) 
-                continue;
+                // if (conn->module_name != QUERY)
+                //     continue;
+
+                bool monitorear = false;
+
+                if (conn->module_name == QUERY) {
+                    monitorear = true;
+                }
+                else if (conn->module_name == WORKER) {
+                    pthread_mutex_lock(&mutex_workers);
+                    worker* w = buscar_worker_por_id(conn->id);
+                    if (w != NULL && w->libre) {
+
+                        char buffer_w;
+                        int resultado_w = recv(conn->fd, &buffer_w, 1, MSG_PEEK | MSG_DONTWAIT);
+                        
+                        if (resultado_w == 0) {
+                            // 🔴 Desconexión detectada
+                            log_warning(master_log,
+                                        "Se detectó desconexión del módulo WORKER (fd=%d, id=%d)",
+                                        conn->fd, conn->id);
+
+                                    conn->active = false;
+                                    close(conn->fd);
+
+                                    dictionary_remove_and_destroy(conexiones, key, free);
+                                      }
+                            else if (resultado_w < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+                                log_error(master_log, "Error al monitorear fd=%d: %s",
+                                        conn->fd, strerror(errno));
+                            }
+                        
+                         pthread_mutex_unlock(&mutex_workers);
+                    }
+
+                    continue;
+                   
+                }
+
+                if (!monitorear)
+                    continue;
 
             char buffer;
             int resultado = recv(conn->fd, &buffer, 1, MSG_PEEK | MSG_DONTWAIT);
@@ -978,8 +1017,14 @@ void* hilo_monitor_conexiones(void* _) {
                 close(conn->fd);
 
                 // Acción para QUERY desconectado
-                update_by_disconnect_query(conn->id);
-
+                if (conn->module_name == QUERY)
+                {
+                    update_by_disconnect_query(conn->id);
+                }
+               
+                
+                
+                
                 // Eliminar del diccionario
                 dictionary_remove_and_destroy(conexiones, key, free);
             }
@@ -1202,3 +1247,18 @@ int list_find_index(t_list* list, void* element) {
     }
     return -1;
 }
+
+
+worker* buscar_worker_por_id(int id) {
+    if (lista_workers == NULL)
+        return NULL;
+
+    for (int i = 0; i < list_size(lista_workers); i++) {
+        worker* w = list_get(lista_workers, i);
+        if (w != NULL && w->worker_id == id) {
+            return w;
+        }
+    }
+    return NULL;
+}
+
