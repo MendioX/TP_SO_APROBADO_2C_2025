@@ -994,9 +994,9 @@ void* hilo_monitor_conexiones(void* _) {
                                         conn->fd, strerror(errno));
                             }
                         
-                         pthread_mutex_unlock(&mutex_workers);
+                         
                     }
-
+                    pthread_mutex_unlock(&mutex_workers);
                     continue;
                    
                 }
