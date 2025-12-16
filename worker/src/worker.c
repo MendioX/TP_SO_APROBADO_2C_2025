@@ -20,6 +20,7 @@ char* fileVictima = NULL;
 char* tagVictima = NULL;
 int pagVictima = -1;
 bool errorDeQuery = false;
+sem_t semaforoEspera;
 
 
 void* queryControl(void* arg);
@@ -61,7 +62,7 @@ void iniciar_config()
 
 void *worker_main() {
 
-   
+   sem_init(&semaforoEspera, 0 , 1);
     ejecutando = false;
 
     log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK, inicializada memoria intera");
@@ -94,22 +95,23 @@ void *worker_main() {
                 if(recibido->request == INIT_QUERY){
                     
                   
-
+                    sem_wait(&semaforoEspera);
                     if(ejecutando == false){
-                        programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
+                        programCounter = recibido->query_pc;
                         loguearIDQuery = recibido->query_id;
                         pthread_t hiloEjecucion;
+                        
+                        ejecutando = true;
+                        
                         pthread_create(&hiloEjecucion, NULL, queryControl, (void*)copia);
                         pthread_detach(hiloEjecucion);
-                        free(recibido);
-                    } else {
-                        log_info(worker_log, "Quiso iniciarse una query pero no se desalojo o termino la anterior, rechazando solicitud");
+                    
                     }
                 }
-
                 if(recibido->request == INTERRUPT || recibido->request == INTERRUPT_DISCONNECT_QUERY) interrumpido = true;
-
             }
+
+            free(recibido);
         
             
         break;
@@ -223,7 +225,7 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
     //Le creo la tabla de paginas al FILE:TAG (O si el nuevo tamaño es mas chico que el anterior, le elimino paginas)
     file_en_memoria* ArchivoAlQueLeCreoLaTabla = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
 
-    if(msg->INFOWorkerStorage.tamanio >= ArchivoAlQueLeCreoLaTabla->tamanio){ //AGREGO paginas (Crece la tabla)
+    if(msg->INFOWorkerStorage.tamanio > ArchivoAlQueLeCreoLaTabla->tamanio){ //AGREGO paginas (Crece la tabla)
 
         int cantEntradasAAgregar = (msg->INFOWorkerStorage.tamanio - ArchivoAlQueLeCreoLaTabla->tamanio) / MEMORIA->tamanioPagina;
 
@@ -281,6 +283,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
         if (!pag){
             printf("Error al cargar página %d", numPagina);
         }
+        if(errorDeQuery == true) return;
 
         
         //Escribir la memoria--------------------------------------------------------------------
@@ -351,6 +354,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
         if (!pag){
             printf("Error al cargar página %d", numPagina);
         }
+        if(errorDeQuery == true) return;
 
         //Como se leyó, fue usada, cambio el bitUSO
         pag->bitUso = 1;
@@ -436,8 +440,8 @@ void ejecutarTAG(struct MyStructureMessage* msg){
         agregarPaginaVacia->modificada = false;
         agregarPaginaVacia->presente = false;
         agregarPaginaVacia->numPagina = i;
-        agregarPaginaVacia->file = msg->text;
-        agregarPaginaVacia->tag = msg->INFOWorkerStorage.tagdestino;
+        agregarPaginaVacia->file = string_duplicate(msg->text);
+        agregarPaginaVacia->tag = string_duplicate(msg->INFOWorkerStorage.tagdestino);
 
         list_add(archivoClon->paginas, agregarPaginaVacia);
     }
@@ -561,7 +565,6 @@ void ejecutarEND(){
         desalojado = true;
         msg->request = END_QUERY;
         enviar_struct(msg, fd_master);
-        ejecutando = false;
         return;
     }
 
@@ -579,21 +582,19 @@ void ejecutarEND(){
     //Le Mandamos a master que terminó la query (si fue por desalojo tambien le mandamos la linea en la que quedamos)
     struct MyStructureMessage* msg = crear_mensaje();
     msg->message_code = COD_1; //Si termino realmente porque llego al final del archivo le mando COD_1
+    msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
+    msg->query_pc = lineaActual;
+    desalojado = true;
     if(interrumpido == true){
         msg->message_code = COD_2; //Si termino porque fue desalojada le mando COD_2 (no se si sirve esta diferenciacion)
-         msg->request = INTERRUPT;
-        msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
-        msg->query_pc = lineaActual;
-        desalojado = true;
+        msg->request = INTERRUPT;
         log_info(worker_log, "## Query <%d>: Desalojada por pedido del Master", loguearIDQuery);
     }else{
         msg->request = END_QUERY;
-        msg->query_pc = lineaActual;
     }
     
     enviar_struct(msg, fd_master);
     free (msg);
-    ejecutando = false;
     if(interrumpido == false) log_info(worker_log, "## Query <%d>: - Instrucción realizada: <END>", loguearIDQuery);
 }
 
@@ -668,7 +669,6 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
 
 void* queryControl(void* arg){ 
     struct MyStructureMessage* msj_exec = (struct MyStructureMessage*)arg;
-    ejecutando = true;
     
     /*NO LO PUDE HACER FUNCIONAR CON ESTO
     int pc = 0; 
@@ -710,6 +710,10 @@ void* queryControl(void* arg){
         
          if(desalojado == true){
             desalojado = false;
+            errorDeQuery = false;
+            ejecutando = false;
+            sem_post(&semaforoEspera);
+
             return NULL;
          } 
         
@@ -759,6 +763,12 @@ void* queryControl(void* arg){
         lineaActual++;
     }
 
+    if(desalojado == true){
+        desalojado = false;
+        errorDeQuery = false;
+        ejecutando = false;
+        sem_post(&semaforoEspera);
+    }
     
     // lineaActual++;
     fclose(f);

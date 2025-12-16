@@ -287,7 +287,6 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //Hay que llamar a storage para que me pase esas paginas faltantes
    
     //Primero chequeo si hay marcos libres
-        // sem_wait(&semaforo_memoria);
     bool seAplicoReemplazo = false;
     int marcolibre = -1;
     for(int i=0; i< MEMORIA->cantMarcos ; i++){
