@@ -223,7 +223,7 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
     //Le creo la tabla de paginas al FILE:TAG (O si el nuevo tamaño es mas chico que el anterior, le elimino paginas)
     file_en_memoria* ArchivoAlQueLeCreoLaTabla = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
 
-    if(msg->INFOWorkerStorage.tamanio > ArchivoAlQueLeCreoLaTabla->tamanio){ //AGREGO paginas (Crece la tabla)
+    if(msg->INFOWorkerStorage.tamanio >= ArchivoAlQueLeCreoLaTabla->tamanio){ //AGREGO paginas (Crece la tabla)
 
         int cantEntradasAAgregar = (msg->INFOWorkerStorage.tamanio - ArchivoAlQueLeCreoLaTabla->tamanio) / MEMORIA->tamanioPagina;
 
@@ -722,14 +722,14 @@ void* queryControl(void* arg){
         }
 
         
-        // existe la tabla sobre la que queremos trabajar?
+        /*/ existe la tabla sobre la que queremos trabajar?
         // si-> oramos normal
         //no ->pedir tamaño de tabla a storage y operamos
         if(msg->INFOWorkerStorage.instruccion != CREATE && msg->INFOWorkerStorage.instruccion != END && msg->INFOWorkerStorage.instruccion != COMMIT){
             int pag_aux = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
             obtenerPagina(msg->query_name ,msg->INFOWorkerStorage.tag, pag_aux);
         } //NOTA: Excluí COMMIT porque FLUSHEA solo si ya tengo el archivo en memoria, si no lo tengo no tengo que actualizar tabla de paginas ni nada (porque no voy a tener nada en memoria q flushear)
-        
+        */
         
         switch (msg->INFOWorkerStorage.instruccion) {
             case CREATE:  {ejecutarCREATE(msg);   break;}

@@ -334,11 +334,11 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //busco el filetag en memoria para asignarle marco a la pagina
     file_en_memoria* archivo = NULL;
     archivo = buscarFileTagEnMemoria(file, tag);
+    msg->query_name = file;
+    msg->INFOWorkerStorage.tag = tag;
+    msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
         if(!archivo){ //Si no hay archivo es porque no lo tengo en memoria y esta en storage, sino habria mandado ERROR
             msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
-            msg->query_name = file;
-            msg->INFOWorkerStorage.tag = tag;
-            msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
             ejecutarCREATE(msg);
         }
     archivo = buscarFileTagEnMemoria(file, tag);
