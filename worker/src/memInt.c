@@ -184,7 +184,7 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
         ->Hay que devolver el marcoLiberado (el que tenia esa pagina) ✓
         ->Hay que loguear que se libera ese marco ✓
         ->Hay que marcar presente como false. ✓ */
-        
+        paginaAuxiliar = list_get(MEMORIA->listaPaginasPresentes, 0);
         paginaAuxiliar = list_remove(MEMORIA->listaPaginasPresentes, 0);
         archivoAuxiliar = buscarFileTagEnMemoria(paginaAuxiliar->file, paginaAuxiliar->tag);
 
@@ -348,8 +348,8 @@ void* pageFault (char* file, char* tag, int numeropagina){
     pag->modificada=false;
     pag->presente = true;
     pag->marco=marcolibre;
-    pag->file = file;
-    pag->tag = tag;
+    pag->file = strdup(file);
+    pag->tag = strdup(tag);
     list_add(MEMORIA->listaPaginasPresentes, pag);
 
     log_info(worker_log, "Query <%d>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearIDQuery, file, tag, numeropagina, marcolibre);
