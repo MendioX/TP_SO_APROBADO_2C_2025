@@ -184,7 +184,7 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
         ->Hay que devolver el marcoLiberado (el que tenia esa pagina) ✓
         ->Hay que loguear que se libera ese marco ✓
         ->Hay que marcar presente como false. ✓ */
-        
+        paginaAuxiliar = list_get(MEMORIA->listaPaginasPresentes, 0);
         paginaAuxiliar = list_remove(MEMORIA->listaPaginasPresentes, 0);
         archivoAuxiliar = buscarFileTagEnMemoria(paginaAuxiliar->file, paginaAuxiliar->tag);
 
@@ -287,7 +287,6 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //Hay que llamar a storage para que me pase esas paginas faltantes
    
     //Primero chequeo si hay marcos libres
-        // sem_wait(&semaforo_memoria);
     bool seAplicoReemplazo = false;
     int marcolibre = -1;
     for(int i=0; i< MEMORIA->cantMarcos ; i++){
@@ -338,6 +337,9 @@ void* pageFault (char* file, char* tag, int numeropagina){
     msg->INFOWorkerStorage.tag = tag;
     msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
     archivo = buscarFileTagEnMemoria(file, tag);
+    msg->query_name = file;
+    msg->INFOWorkerStorage.tag = tag;
+    msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
         if(!archivo){ //Si no hay archivo es porque no lo tengo en memoria y esta en storage, sino habria mandado ERROR
             msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
             ejecutarCREATE(msg);
@@ -349,8 +351,8 @@ void* pageFault (char* file, char* tag, int numeropagina){
     pag->modificada=false;
     pag->presente = true;
     pag->marco=marcolibre;
-    pag->file = file;
-    pag->tag = tag;
+    pag->file = strdup(file);
+    pag->tag = strdup(tag);
     list_add(MEMORIA->listaPaginasPresentes, pag);
 
     log_info(worker_log, "Query <%d>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearIDQuery, file, tag, numeropagina, marcolibre);

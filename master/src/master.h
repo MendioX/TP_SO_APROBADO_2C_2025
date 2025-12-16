@@ -118,6 +118,6 @@ worker* find_worker_by_query(int query_id);
 void mover_query_a_exec(query* q);
 bool _esta_libre(void* elem);
 bool _buscar_por_query_id(void* elem);
-
+worker* buscar_worker_por_id(int id);
 void log_status_queues(); 
 #endif
