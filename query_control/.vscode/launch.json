@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": ["query","AGING_1", "20"],
+      "args": ["query","FIFO_1", "20"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],

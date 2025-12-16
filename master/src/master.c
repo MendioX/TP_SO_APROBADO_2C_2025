@@ -665,7 +665,7 @@ worker* find_worker_by_query(int query_id) {
     return list_find(lista_workers, _buscar_por_query_id);
 }
 
-void update_by_disconnect_worker(int id_query ) {
+void update_by_disconnect_worker(int id_query) {
  
  pthread_mutex_lock(&mutex_conexiones);
  pthread_mutex_lock(&mutex_workers);
@@ -1003,6 +1003,8 @@ void* hilo_monitor_conexiones(void* _) {
 
                 if (!monitorear)
                     continue;
+            if (conn->module_name != QUERY) 
+                continue;
 
             char buffer;
             int resultado = recv(conn->fd, &buffer, 1, MSG_PEEK | MSG_DONTWAIT);
@@ -1017,14 +1019,8 @@ void* hilo_monitor_conexiones(void* _) {
                 close(conn->fd);
 
                 // Acción para QUERY desconectado
-                if (conn->module_name == QUERY)
-                {
-                    update_by_disconnect_query(conn->id);
-                }
-               
-                
-                
-                
+                update_by_disconnect_query(conn->id);
+
                 // Eliminar del diccionario
                 dictionary_remove_and_destroy(conexiones, key, free);
             }
@@ -1247,18 +1243,3 @@ int list_find_index(t_list* list, void* element) {
     }
     return -1;
 }
-
-
-worker* buscar_worker_por_id(int id) {
-    if (lista_workers == NULL)
-        return NULL;
-
-    for (int i = 0; i < list_size(lista_workers); i++) {
-        worker* w = list_get(lista_workers, i);
-        if (w != NULL && w->worker_id == id) {
-            return w;
-        }
-    }
-    return NULL;
-}
-
