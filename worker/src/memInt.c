@@ -73,6 +73,9 @@ int buscar00(){
                 fileVictima = archivo->file;
                 tagVictima = archivo->tag;
                 pagVictima = pag->numPagina;
+                bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+                if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+        
                 break;
             }
         }
@@ -128,6 +131,8 @@ int buscar01(){
                 fileVictima = archivo->file;
                 tagVictima = archivo->tag;
                 pagVictima = pag->numPagina;
+                bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+                if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
                 break;
             }
             if(pag->bitUso == 1) pag->bitUso = 0;
