@@ -337,11 +337,11 @@ void* pageFault (char* file, char* tag, int numeropagina){
     msg->INFOWorkerStorage.tag = tag;
     msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
     archivo = buscarFileTagEnMemoria(file, tag);
+    msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
     msg->query_name = file;
     msg->INFOWorkerStorage.tag = tag;
     msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
         if(!archivo){ //Si no hay archivo es porque no lo tengo en memoria y esta en storage, sino habria mandado ERROR
-            msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
             ejecutarCREATE(msg);
         }
     archivo = buscarFileTagEnMemoria(file, tag);
@@ -351,6 +351,8 @@ void* pageFault (char* file, char* tag, int numeropagina){
     pag->modificada=false;
     pag->presente = true;
     pag->marco=marcolibre;
+    if(pag->file != NULL) free(pag->file);
+    if(pag->tag != NULL) free (pag->tag);
     pag->file = strdup(file);
     pag->tag = strdup(tag);
     list_add(MEMORIA->listaPaginasPresentes, pag);

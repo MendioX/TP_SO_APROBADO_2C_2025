@@ -283,11 +283,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
         if (!pag){
             printf("Error al cargar página %d", numPagina);
         }
-<<<<<<< HEAD
-        if(errorDeQuery) break;
-=======
         if(errorDeQuery == true) return;
->>>>>>> EntregaFinal-Dam
 
         
         //Escribir la memoria--------------------------------------------------------------------
@@ -332,6 +328,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <WRITE>", loguearIDQuery);
     imprimirMemoriaEnPantalla();
+    imprimirBitmapYListaPresentes();
     
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
@@ -339,6 +336,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
 void ejecutarREAD(struct MyStructureMessage* msg){
     if(errorDeQuery == true) return;
     imprimirMemoriaEnPantalla();
+    imprimirBitmapYListaPresentes();
     int numPagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
     int offsetpagina = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
     int offsetLectura = 0;
@@ -535,7 +533,11 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
             for (int j = 0; j < list_size(archivoAEliminar->paginas); j++){ 
                 pagina* pagleida = list_get(archivoAEliminar->paginas, j);
                 if (pagleida->presente){
+                    
                     MEMORIA->bitmap[pagleida->marco] = 0;
+                    bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pagleida);
+                    if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DELETE AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+        
                     pagleida->presente = false; //Para mi es redundante, total se va a eliminar, pero por las dudas
 
                     log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, pagleida->marco, archivoAEliminar->file, archivoAEliminar->tag);
@@ -671,7 +673,8 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
     return msg;
 }
 
-void* queryControl(void* arg){ 
+void* queryControl(void* arg){
+    imprimirBitmapYListaPresentes(); 
     struct MyStructureMessage* msj_exec = (struct MyStructureMessage*)arg;
     
     /*NO LO PUDE HACER FUNCIONAR CON ESTO
@@ -730,8 +733,6 @@ void* queryControl(void* arg){
         }
 
         
-<<<<<<< HEAD
-=======
         /*/ existe la tabla sobre la que queremos trabajar?
         // si-> oramos normal
         //no ->pedir tamaño de tabla a storage y operamos
@@ -741,7 +742,6 @@ void* queryControl(void* arg){
         } //NOTA: Excluí COMMIT porque FLUSHEA solo si ya tengo el archivo en memoria, si no lo tengo no tengo que actualizar tabla de paginas ni nada (porque no voy a tener nada en memoria q flushear)
         */
         
->>>>>>> EntregaFinal-Dam
         switch (msg->INFOWorkerStorage.instruccion) {
             case CREATE:  {ejecutarCREATE(msg);   break;}
             case TRUNCATE:{ejecutarTRUNCATE(msg); break;}
@@ -777,13 +777,10 @@ void* queryControl(void* arg){
         sem_post(&semaforoEspera);
     }
     
-    // lineaActual++;
     fclose(f);
     free(nuevoPath);
     free(pcString);
-    //free(MEMORIA->Memoria);
-    //free(MEMORIA);
-     free(msj_exec);
+    free(msj_exec);
     return NULL;
 }
 
@@ -819,4 +816,14 @@ void imprimirMemoriaEnPantalla(){
         }
     }
     printf("\n==================================\n");
+}
+
+void imprimirBitmapYListaPresentes(){
+    printf("CANTIDAD DE ELEMENTOS PRESENTES EN MEMORIA: %d ",list_size(MEMORIA->listaPaginasPresentes));
+
+    printf("Bitmap: ");
+    for (int i = 0; i < MEMORIA->cantMarcos; i++) {
+        printf("%d ", MEMORIA->bitmap[i]);  // imprime 0 o 1
+    }
+    printf("\n"); // salto de línea al final
 }
