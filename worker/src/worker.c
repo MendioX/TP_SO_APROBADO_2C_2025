@@ -124,7 +124,7 @@ void *worker_main() {
     finalizarMemoriaInterna();
 }
 
-void flushearPagina(pagina* pagina, file_en_memoria* archivo){
+void flushearPagina(pagina* pagina){
     //Las paginas se las mando a storage en un paquete la pagina que tengo en memoria para que guarde los cambios
 
     struct MyStructureMessage* msg = crear_mensaje();
@@ -132,8 +132,8 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
     msg->message_code = COD_2;
     msg->query_id = loguearIDQuery;
     msg->INFOWorkerStorage.instruccion = WRITE; //Con esto storage sabe que tiene que flushear el contenido y tamaño X de este file:tag
-    msg->query_name = string_duplicate(archivo->file);
-    msg->INFOWorkerStorage.tag = string_duplicate(archivo->tag);
+    msg->query_name = string_duplicate(pagina->file);
+    msg->INFOWorkerStorage.tag = string_duplicate(pagina->tag);
     msg->INFOWorkerStorage.tamanio = MEMORIA->tamanioPagina;
     msg->INFOWorkerStorage.direccion = pagina->numPagina;
     //Tengo que hacer aritmetica de punteros, a la pagina le saco el marco, lo multiplico por tam pagina. Esa es la base
@@ -141,7 +141,7 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
 
     char* origen = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
 
-        msg->INFOWorkerStorage.contenido = malloc(MEMORIA->tamanioPagina +1);  // +1 si querés terminar con '\0'
+        msg->INFOWorkerStorage.contenido = malloc(MEMORIA->tamanioPagina +1);  // +1 para '\0'
 
         memcpy(msg->INFOWorkerStorage.contenido, origen, MEMORIA->tamanioPagina);
        
@@ -172,7 +172,7 @@ void flushearArchivo(file_en_memoria* archivo){
     for(int i = 0; i < list_size(archivo->paginas) ; i++){
         paginaLeida = list_get(archivo->paginas, i);
         if(paginaLeida->presente == true && paginaLeida->modificada == true){
-            flushearPagina(paginaLeida, archivo);
+            flushearPagina(paginaLeida);
         }
     }
 }
@@ -281,6 +281,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
         if (!pag){
             printf("Error al cargar página %d", numPagina);
         }
+        if(errorDeQuery) break;
 
         
         //Escribir la memoria--------------------------------------------------------------------
@@ -721,15 +722,6 @@ void* queryControl(void* arg){
             continue;
         }
 
-        
-        // existe la tabla sobre la que queremos trabajar?
-        // si-> oramos normal
-        //no ->pedir tamaño de tabla a storage y operamos
-        if(msg->INFOWorkerStorage.instruccion != CREATE && msg->INFOWorkerStorage.instruccion != END && msg->INFOWorkerStorage.instruccion != COMMIT){
-            int pag_aux = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
-            obtenerPagina(msg->query_name ,msg->INFOWorkerStorage.tag, pag_aux);
-        } //NOTA: Excluí COMMIT porque FLUSHEA solo si ya tengo el archivo en memoria, si no lo tengo no tengo que actualizar tabla de paginas ni nada (porque no voy a tener nada en memoria q flushear)
-        
         
         switch (msg->INFOWorkerStorage.instruccion) {
             case CREATE:  {ejecutarCREATE(msg);   break;}

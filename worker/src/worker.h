@@ -82,7 +82,7 @@ extern memoriaInterna* MEMORIA;
 void inicializarMemoriaInterna();
 void finalizarMemoriaInterna();
 pagina* obtenerPagina(char* file, char* tag, int numeropagina);
-void flushearPagina(pagina* pagina, file_en_memoria* archivo); //Para aplicar el algoritmo reemplazo
+void flushearPagina(pagina* pagina); //Para aplicar el algoritmo reemplazo
 void* pageFault (char* file, char* tag, int numeropagina);
 file_en_memoria* buscarFileTagEnMemoria(char* file, char* tag);
 pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina);

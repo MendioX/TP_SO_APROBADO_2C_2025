@@ -154,7 +154,7 @@ int buscar01(){
     if (paginaAuxiliar){
 
         //Flusheo
-        flushearPagina(paginaAuxiliar, archivoAuxiliar);
+        flushearPagina(paginaAuxiliar);
         
         // Limpio la página
         paginaAuxiliar->presente = false;
@@ -194,7 +194,7 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
 
         // Hago FLUSH si fue modificada
         if (paginaAuxiliar->modificada){
-            flushearPagina(paginaAuxiliar, archivoAuxiliar);
+            flushearPagina(paginaAuxiliar);
         }
         MEMORIA->bitmap[paginaAuxiliar->marco] = 0;
         log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, paginaAuxiliar->marco, fileVictima, tagVictima);
@@ -330,15 +330,16 @@ void* pageFault (char* file, char* tag, int numeropagina){
     memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), recibido->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
     usleep(RETARDO_MEMORIA * 1000);
 
-    pagina* pag = NULL;
     //busco el filetag en memoria para asignarle marco a la pagina
     file_en_memoria* archivo = NULL;
+    pagina* pag = NULL;
+
+    msg->query_name = file;
+    msg->INFOWorkerStorage.tag = tag;
+    msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
     archivo = buscarFileTagEnMemoria(file, tag);
         if(!archivo){ //Si no hay archivo es porque no lo tengo en memoria y esta en storage, sino habria mandado ERROR
             msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
-            msg->query_name = file;
-            msg->INFOWorkerStorage.tag = tag;
-            msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
             ejecutarCREATE(msg);
         }
     archivo = buscarFileTagEnMemoria(file, tag);
