@@ -53,16 +53,18 @@ typedef struct
     int clockParaFile;
     int clockParaPagina;
     int* bitmap;
-    t_list* filesActivos; 
+    t_list* filesActivos;
+    t_list* listaPaginasPresentes;
 } memoriaInterna;
 
 typedef struct {
     int numPagina; // número de página dentro del File:Tag
     int marco;
-    int bitUso;
-    bool modificada; // para saber si hay que hacer flush
+    int bitUso; //Para clock
+    bool modificada; // para saber si hay que hacer flush y para clock
     bool presente; //Para saber si hay pagefault o no
-    time_t ultimo_acceso; //Para aplicar el algoritmo de reemplazo LRU
+    char* file;
+    char* tag; 
 } pagina;
 
 typedef struct {
@@ -80,7 +82,7 @@ extern memoriaInterna* MEMORIA;
 void inicializarMemoriaInterna();
 void finalizarMemoriaInterna();
 pagina* obtenerPagina(char* file, char* tag, int numeropagina);
-void flushearPagina(pagina* pagina, file_en_memoria* archivo); //Para aplicar el algoritmo reemplazo
+void flushearPagina(pagina* pagina); //Para aplicar el algoritmo reemplazo
 void* pageFault (char* file, char* tag, int numeropagina);
 file_en_memoria* buscarFileTagEnMemoria(char* file, char* tag);
 pagina* buscarPaginaEnMemoria (char* file, char* tag, int numeropagina);

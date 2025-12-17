@@ -20,6 +20,7 @@ char* fileVictima = NULL;
 char* tagVictima = NULL;
 int pagVictima = -1;
 bool errorDeQuery = false;
+sem_t semaforoEspera;
 
 
 void* queryControl(void* arg);
@@ -61,7 +62,7 @@ void iniciar_config()
 
 void *worker_main() {
 
-   
+   sem_init(&semaforoEspera, 0 , 1);
     ejecutando = false;
 
     log_info(worker_log ,"En el MAIN del WORKER - CONFIG OK, inicializada memoria intera");
@@ -94,22 +95,23 @@ void *worker_main() {
                 if(recibido->request == INIT_QUERY){
                     
                   
-
+                    sem_wait(&semaforoEspera);
                     if(ejecutando == false){
-                        programCounter = recibido->query_pc; //CAMBIAR pc (que no existe) por la variable real donde se manda el dato del program counter
+                        programCounter = recibido->query_pc;
                         loguearIDQuery = recibido->query_id;
                         pthread_t hiloEjecucion;
+                        
+                        ejecutando = true;
+                        
                         pthread_create(&hiloEjecucion, NULL, queryControl, (void*)copia);
                         pthread_detach(hiloEjecucion);
-                        free(recibido);
-                    } else {
-                        log_info(worker_log, "Quiso iniciarse una query pero no se desalojo o termino la anterior, rechazando solicitud");
+                    
                     }
                 }
-
                 if(recibido->request == INTERRUPT || recibido->request == INTERRUPT_DISCONNECT_QUERY) interrumpido = true;
-
             }
+
+            free(recibido);
         
             
         break;
@@ -124,7 +126,7 @@ void *worker_main() {
     finalizarMemoriaInterna();
 }
 
-void flushearPagina(pagina* pagina, file_en_memoria* archivo){
+void flushearPagina(pagina* pagina){
     //Las paginas se las mando a storage en un paquete la pagina que tengo en memoria para que guarde los cambios
 
     struct MyStructureMessage* msg = crear_mensaje();
@@ -132,8 +134,8 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
     msg->message_code = COD_2;
     msg->query_id = loguearIDQuery;
     msg->INFOWorkerStorage.instruccion = WRITE; //Con esto storage sabe que tiene que flushear el contenido y tamaño X de este file:tag
-    msg->query_name = string_duplicate(archivo->file);
-    msg->INFOWorkerStorage.tag = string_duplicate(archivo->tag);
+    msg->query_name = string_duplicate(pagina->file);
+    msg->INFOWorkerStorage.tag = string_duplicate(pagina->tag);
     msg->INFOWorkerStorage.tamanio = MEMORIA->tamanioPagina;
     msg->INFOWorkerStorage.direccion = pagina->numPagina;
     //Tengo que hacer aritmetica de punteros, a la pagina le saco el marco, lo multiplico por tam pagina. Esa es la base
@@ -141,7 +143,7 @@ void flushearPagina(pagina* pagina, file_en_memoria* archivo){
 
     char* origen = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
 
-        msg->INFOWorkerStorage.contenido = malloc(MEMORIA->tamanioPagina +1);  // +1 si querés terminar con '\0'
+        msg->INFOWorkerStorage.contenido = malloc(MEMORIA->tamanioPagina +1);  // +1 para '\0'
 
         memcpy(msg->INFOWorkerStorage.contenido, origen, MEMORIA->tamanioPagina);
        
@@ -172,7 +174,7 @@ void flushearArchivo(file_en_memoria* archivo){
     for(int i = 0; i < list_size(archivo->paginas) ; i++){
         paginaLeida = list_get(archivo->paginas, i);
         if(paginaLeida->presente == true && paginaLeida->modificada == true){
-            flushearPagina(paginaLeida, archivo);
+            flushearPagina(paginaLeida);
         }
     }
 }
@@ -223,7 +225,7 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
     //Le creo la tabla de paginas al FILE:TAG (O si el nuevo tamaño es mas chico que el anterior, le elimino paginas)
     file_en_memoria* ArchivoAlQueLeCreoLaTabla = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
 
-    if(msg->INFOWorkerStorage.tamanio > ArchivoAlQueLeCreoLaTabla->tamanio){
+    if(msg->INFOWorkerStorage.tamanio > ArchivoAlQueLeCreoLaTabla->tamanio){ //AGREGO paginas (Crece la tabla)
 
         int cantEntradasAAgregar = (msg->INFOWorkerStorage.tamanio - ArchivoAlQueLeCreoLaTabla->tamanio) / MEMORIA->tamanioPagina;
 
@@ -236,13 +238,14 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
             agregarPaginaVacia->modificada = false;
             agregarPaginaVacia->presente = false;
             agregarPaginaVacia->numPagina = base + i;
-            agregarPaginaVacia->ultimo_acceso = 0;
+            agregarPaginaVacia->file = string_duplicate(msg->query_name);
+            agregarPaginaVacia->tag = string_duplicate(msg->INFOWorkerStorage.tag);
 
             list_add(ArchivoAlQueLeCreoLaTabla->paginas, agregarPaginaVacia);
         }
         ArchivoAlQueLeCreoLaTabla->tamanio = msg->INFOWorkerStorage.tamanio;
 
-    }  else if(msg->INFOWorkerStorage.tamanio < ArchivoAlQueLeCreoLaTabla->tamanio){
+    }  else if(msg->INFOWorkerStorage.tamanio < ArchivoAlQueLeCreoLaTabla->tamanio){ //ELIMINO paginas (Se achico la tabla)
         int paginasAEliminar = (ArchivoAlQueLeCreoLaTabla->tamanio - msg->INFOWorkerStorage.tamanio) / MEMORIA->tamanioPagina;
         for(int i = paginasAEliminar ; i>0 ; i--){
             int ultimaPagina = list_size (ArchivoAlQueLeCreoLaTabla ->paginas) - 1;
@@ -250,6 +253,8 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
             if(paginaEliminada->presente){
                 MEMORIA->bitmap[paginaEliminada->marco] = 0;
             }
+            free(paginaEliminada->file);
+            free(paginaEliminada->tag);
             free(paginaEliminada);
         }
         ArchivoAlQueLeCreoLaTabla->tamanio = msg->INFOWorkerStorage.tamanio;
@@ -278,6 +283,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
         if (!pag){
             printf("Error al cargar página %d", numPagina);
         }
+        if(errorDeQuery == true) return;
 
         
         //Escribir la memoria--------------------------------------------------------------------
@@ -303,11 +309,12 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
         //Aplicar retardo de memoria
         usleep(RETARDO_MEMORIA*1000);
 
-        //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK
-
+        //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK, y la pagina fue usada recientemente => la muevo al final de la lista de usadas
         pag->modificada = true;
         pag->bitUso = 1;
-        pag->ultimo_acceso = 0;
+        bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+        if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE LISTAPAGINASPRESENTES AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+        list_add(MEMORIA->listaPaginasPresentes, pag);
         
 
         //Si se llego hasta aca y sobra texto a copiar quedan pags por llenar, pasan las siguientes cosas:
@@ -321,6 +328,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <WRITE>", loguearIDQuery);
     imprimirMemoriaEnPantalla();
+    imprimirBitmapYListaPresentes();
     
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
@@ -328,6 +336,7 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
 void ejecutarREAD(struct MyStructureMessage* msg){
     if(errorDeQuery == true) return;
     imprimirMemoriaEnPantalla();
+    imprimirBitmapYListaPresentes();
     int numPagina = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
     int offsetpagina = msg->INFOWorkerStorage.direccion % MEMORIA->tamanioPagina;
     int offsetLectura = 0;
@@ -347,10 +356,13 @@ void ejecutarREAD(struct MyStructureMessage* msg){
         if (!pag){
             printf("Error al cargar página %d", numPagina);
         }
+        if(errorDeQuery == true) return;
 
         //Como se leyó, fue usada, cambio el bitUSO
         pag->bitUso = 1;
-        pag->ultimo_acceso = 0;
+        bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+        if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE LISTAPAGINASPRESENTES AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+        list_add(MEMORIA->listaPaginasPresentes, pag);
         
         
 
@@ -430,7 +442,8 @@ void ejecutarTAG(struct MyStructureMessage* msg){
         agregarPaginaVacia->modificada = false;
         agregarPaginaVacia->presente = false;
         agregarPaginaVacia->numPagina = i;
-        agregarPaginaVacia->ultimo_acceso = 0;
+        agregarPaginaVacia->file = string_duplicate(msg->text);
+        agregarPaginaVacia->tag = string_duplicate(msg->INFOWorkerStorage.tagdestino);
 
         list_add(archivoClon->paginas, agregarPaginaVacia);
     }
@@ -502,14 +515,14 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
         enviar_struct(msg, fd_storage);
     
 
-    int cod_op = recibir_operacion(fd_storage);
-    struct MyStructureMessage* recibido = recibir_struct(fd_storage);
-    if(recibido->response == ERROR){
-        errorDeQuery = true;
-        log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
-        return;
-    }
+        int cod_op = recibir_operacion(fd_storage);
+        struct MyStructureMessage* recibido = recibir_struct(fd_storage);
+        if(recibido->response == ERROR){
+            errorDeQuery = true;
+            log_info(worker_log, "%s", recibido->text);
+            ejecutarEND();
+            return;
+        }
     }
     //Ahora eliminamos todas sus pags activas de memoria interna
     //Busco donde esta ese file y tag en memoria (Extraído de ejecutarFlush)
@@ -520,11 +533,17 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
             for (int j = 0; j < list_size(archivoAEliminar->paginas); j++){ 
                 pagina* pagleida = list_get(archivoAEliminar->paginas, j);
                 if (pagleida->presente){
+                    
                     MEMORIA->bitmap[pagleida->marco] = 0;
+                    bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pagleida);
+                    if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DELETE AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+        
                     pagleida->presente = false; //Para mi es redundante, total se va a eliminar, pero por las dudas
 
                     log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, pagleida->marco, archivoAEliminar->file, archivoAEliminar->tag);
                 }
+                free(pagleida->file);
+                free(pagleida->tag);
                 free(pagleida);
             }
 
@@ -552,7 +571,6 @@ void ejecutarEND(){
         desalojado = true;
         msg->request = END_QUERY;
         enviar_struct(msg, fd_master);
-        ejecutando = false;
         return;
     }
 
@@ -570,21 +588,19 @@ void ejecutarEND(){
     //Le Mandamos a master que terminó la query (si fue por desalojo tambien le mandamos la linea en la que quedamos)
     struct MyStructureMessage* msg = crear_mensaje();
     msg->message_code = COD_1; //Si termino realmente porque llego al final del archivo le mando COD_1
+    msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
+    msg->query_pc = lineaActual;
+    desalojado = true;
     if(interrumpido == true){
         msg->message_code = COD_2; //Si termino porque fue desalojada le mando COD_2 (no se si sirve esta diferenciacion)
-         msg->request = INTERRUPT;
-        msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
-        msg->query_pc = lineaActual;
-        desalojado = true;
+        msg->request = INTERRUPT;
         log_info(worker_log, "## Query <%d>: Desalojada por pedido del Master", loguearIDQuery);
     }else{
         msg->request = END_QUERY;
-        msg->query_pc = lineaActual;
     }
     
     enviar_struct(msg, fd_master);
     free (msg);
-    ejecutando = false;
     if(interrumpido == false) log_info(worker_log, "## Query <%d>: - Instrucción realizada: <END>", loguearIDQuery);
 }
 
@@ -657,9 +673,9 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
     return msg;
 }
 
-void* queryControl(void* arg){ 
+void* queryControl(void* arg){
+    imprimirBitmapYListaPresentes(); 
     struct MyStructureMessage* msj_exec = (struct MyStructureMessage*)arg;
-    ejecutando = true;
     
     /*NO LO PUDE HACER FUNCIONAR CON ESTO
     int pc = 0; 
@@ -701,6 +717,10 @@ void* queryControl(void* arg){
         
          if(desalojado == true){
             desalojado = false;
+            errorDeQuery = false;
+            ejecutando = false;
+            sem_post(&semaforoEspera);
+
             return NULL;
          } 
         
@@ -713,14 +733,14 @@ void* queryControl(void* arg){
         }
 
         
-        // existe la tabla sobre la que queremos trabajar?
+        /*/ existe la tabla sobre la que queremos trabajar?
         // si-> oramos normal
         //no ->pedir tamaño de tabla a storage y operamos
         if(msg->INFOWorkerStorage.instruccion != CREATE && msg->INFOWorkerStorage.instruccion != END && msg->INFOWorkerStorage.instruccion != COMMIT){
             int pag_aux = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
             obtenerPagina(msg->query_name ,msg->INFOWorkerStorage.tag, pag_aux);
         } //NOTA: Excluí COMMIT porque FLUSHEA solo si ya tengo el archivo en memoria, si no lo tengo no tengo que actualizar tabla de paginas ni nada (porque no voy a tener nada en memoria q flushear)
-        
+        */
         
         switch (msg->INFOWorkerStorage.instruccion) {
             case CREATE:  {ejecutarCREATE(msg);   break;}
@@ -750,14 +770,17 @@ void* queryControl(void* arg){
         lineaActual++;
     }
 
+    if(desalojado == true){
+        desalojado = false;
+        errorDeQuery = false;
+        ejecutando = false;
+        sem_post(&semaforoEspera);
+    }
     
-    // lineaActual++;
     fclose(f);
     free(nuevoPath);
     free(pcString);
-    //free(MEMORIA->Memoria);
-    //free(MEMORIA);
-     free(msj_exec);
+    free(msj_exec);
     return NULL;
 }
 
@@ -793,4 +816,14 @@ void imprimirMemoriaEnPantalla(){
         }
     }
     printf("\n==================================\n");
+}
+
+void imprimirBitmapYListaPresentes(){
+    printf("CANTIDAD DE ELEMENTOS PRESENTES EN MEMORIA: %d ",list_size(MEMORIA->listaPaginasPresentes));
+
+    printf("Bitmap: ");
+    for (int i = 0; i < MEMORIA->cantMarcos; i++) {
+        printf("%d ", MEMORIA->bitmap[i]);  // imprime 0 o 1
+    }
+    printf("\n"); // salto de línea al final
 }

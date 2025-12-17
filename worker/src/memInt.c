@@ -21,17 +21,20 @@ void inicializarMemoriaInterna (){
     }
 
     MEMORIA->filesActivos = list_create();
+    MEMORIA->listaPaginasPresentes = list_create();
 }
 
 void finalizarMemoriaInterna() {
     
     // Liberamos todas las tablas de páginas
-    for (int i = 0; i < list_size(MEMORIA->filesActivos); i++) {
+    for (int i = 0; i < list_size(MEMORIA->filesActivos); i++){
         file_en_memoria* archivo = list_get(MEMORIA->filesActivos, i);
         
         // Liberar todas las páginas de esta tabla
-        for (int j = 0; j < list_size(archivo->paginas); j++) {
+        for (int j = 0; j < list_size(archivo->paginas); j++){
             pagina* pag = list_get(archivo->paginas, j);
+            free(pag->file);
+            free(pag->tag);
             free(pag);
         }
         list_destroy(archivo->paginas);
@@ -43,6 +46,7 @@ void finalizarMemoriaInterna() {
     
     // Liberar el resto
     free(MEMORIA->bitmap);
+    free(MEMORIA->listaPaginasPresentes);
     free(MEMORIA->Memoria);
     free(MEMORIA);
     // sem_destroy(&semaforo_memoria);
@@ -69,6 +73,9 @@ int buscar00(){
                 fileVictima = archivo->file;
                 tagVictima = archivo->tag;
                 pagVictima = pag->numPagina;
+                bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+                if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+        
                 break;
             }
         }
@@ -124,6 +131,8 @@ int buscar01(){
                 fileVictima = archivo->file;
                 tagVictima = archivo->tag;
                 pagVictima = pag->numPagina;
+                bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+                if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
                 break;
             }
             if(pag->bitUso == 1) pag->bitUso = 0;
@@ -150,7 +159,7 @@ int buscar01(){
     if (paginaAuxiliar){
 
         //Flusheo
-        flushearPagina(paginaAuxiliar, archivoAuxiliar);
+        flushearPagina(paginaAuxiliar);
         
         // Limpio la página
         paginaAuxiliar->presente = false;
@@ -172,37 +181,32 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
 
     //-------------------------LRU---------------------------------------------
     if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "LRU")){ //Se aplica LRU
-        //Se puede implementar creando una pila que vaya guardando los numeros de pagina (Me parece que lo tendría que hacer con marcos en vez de nPag)
-        //O tambien guardando el instante de última referencia de cada pagina (Me parece mejor)
+        
+        /*NOTAS: REIMPLEMENTACION DE LRU:
+        ->Tengo que acordarme de usar las victimas (file,tag,pag(numero de pagina))(o sea cambiarles su valor) ✓
+        ->La que se uso hace mas tiempo va a ser la que este en la posicion 0, eliminarla de la lista y chau. ✓
+        ->Hay que chequear si la que se elimina esta modificada para flushearla. ✓ 
+        ->Hay que devolver el marcoLiberado (el que tenia esa pagina) ✓
+        ->Hay que loguear que se libera ese marco ✓
+        ->Hay que marcar presente como false. ✓ */
+        paginaAuxiliar = list_get(MEMORIA->listaPaginasPresentes, 0);
+        paginaAuxiliar = list_remove(MEMORIA->listaPaginasPresentes, 0);
+        archivoAuxiliar = buscarFileTagEnMemoria(paginaAuxiliar->file, paginaAuxiliar->tag);
 
-        time_t masAntiguo = time(NULL);
-        
-        // Recorro todos los files activos en memoria, y a cada file le recorro todas las paginas
-        for (int i=0; i < list_size(MEMORIA->filesActivos); i++){
-            file_en_memoria* archivo = list_get(MEMORIA->filesActivos, i);
-            for (int j=0; j < list_size(archivo->paginas); j++){
-                pagina* pag = list_get(archivo->paginas, j); //Para ir leyendo todas las paginas y encontrar la mas vieja
-                if (pag->presente == true && pag->ultimo_acceso <= masAntiguo){
-                    masAntiguo = pag->ultimo_acceso;
-                    marcoLiberado = pag->marco;
-                    paginaAuxiliar = pag;
-                    archivoAuxiliar = archivo;
-                    fileVictima = archivo->file;
-                    tagVictima = archivo->tag;
-                    pagVictima = pag->numPagina;
-                }
-            }
+        fileVictima = paginaAuxiliar->file;
+        tagVictima = paginaAuxiliar->tag;
+        pagVictima = paginaAuxiliar->numPagina;
+
+        // Hago FLUSH si fue modificada
+        if (paginaAuxiliar->modificada){
+            flushearPagina(paginaAuxiliar);
         }
-        
-        if (paginaAuxiliar){
-            // Hago FLUSH si fue modificada
-            if (paginaAuxiliar->modificada){
-                flushearPagina(paginaAuxiliar, archivoAuxiliar);
-            }
-            MEMORIA->bitmap[paginaAuxiliar->marco] = 0;
-            log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, paginaAuxiliar->marco, fileVictima, tagVictima);
-            paginaAuxiliar->presente = false;
-        }
+        MEMORIA->bitmap[paginaAuxiliar->marco] = 0;
+        log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, paginaAuxiliar->marco, fileVictima, tagVictima);
+        paginaAuxiliar->presente = false;
+        paginaAuxiliar->bitUso = 0;
+        marcoLiberado = paginaAuxiliar->marco;
+
         //cuando termina retorna el marco libre
         return marcoLiberado;
     }
@@ -288,7 +292,6 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //Hay que llamar a storage para que me pase esas paginas faltantes
    
     //Primero chequeo si hay marcos libres
-        // sem_wait(&semaforo_memoria);
     bool seAplicoReemplazo = false;
     int marcolibre = -1;
     for(int i=0; i< MEMORIA->cantMarcos ; i++){
@@ -331,15 +334,19 @@ void* pageFault (char* file, char* tag, int numeropagina){
     memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), recibido->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
     usleep(RETARDO_MEMORIA * 1000);
 
-    pagina* pag = NULL;
     //busco el filetag en memoria para asignarle marco a la pagina
     file_en_memoria* archivo = NULL;
+    pagina* pag = NULL;
+
+    msg->query_name = file;
+    msg->INFOWorkerStorage.tag = tag;
+    msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
     archivo = buscarFileTagEnMemoria(file, tag);
+    msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
+    msg->query_name = file;
+    msg->INFOWorkerStorage.tag = tag;
+    msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
         if(!archivo){ //Si no hay archivo es porque no lo tengo en memoria y esta en storage, sino habria mandado ERROR
-            msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
-            msg->query_name = file;
-            msg->INFOWorkerStorage.tag = tag;
-            msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
             ejecutarCREATE(msg);
         }
     archivo = buscarFileTagEnMemoria(file, tag);
@@ -349,7 +356,11 @@ void* pageFault (char* file, char* tag, int numeropagina){
     pag->modificada=false;
     pag->presente = true;
     pag->marco=marcolibre;
-    pag->ultimo_acceso = 0;
+    if(pag->file != NULL) free(pag->file);
+    if(pag->tag != NULL) free (pag->tag);
+    pag->file = strdup(file);
+    pag->tag = strdup(tag);
+    list_add(MEMORIA->listaPaginasPresentes, pag);
 
     log_info(worker_log, "Query <%d>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearIDQuery, file, tag, numeropagina, marcolibre);
 
