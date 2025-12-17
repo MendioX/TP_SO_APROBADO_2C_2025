@@ -89,10 +89,10 @@ int main(int argc, char *argv[])
     // }
     // else
     // {
-    //     create("OST_NFSMW", "V1");
-    //     op_truncate("OST_NFSMW", "V1", 128);
+     //    create("OST_NFSMW", "V1");
+     //   op_truncate("OST_NFSMW", "V1", 8192);
     //     update_metadata("OST_NFSMW", "V1", 128, "WORK_IN_PROGRESS");
-    // }
+    // 
 
     // // create("OST_NFSMW", "V2");
     // op_truncate("OST_NFSMW", "V2", 128);
@@ -138,6 +138,19 @@ int main(int argc, char *argv[])
     pthread_detach(server);
 
     pthread_exit(NULL);
+
+    log_destroy(storage_log);
+    free(archivo_config);
+    config_destroy(superbloque);
+    free(mappeo);
+    config_destroy(blocks_hash_index);
+
+    free(PUERTO_ESCUCHA);
+    free(PUNTO_MONTAJE);
+    free(LOG_LEVEL);
+    free(FS_SIZE);
+    free(BLOCK_SIZE);
+    free(bit_map_path_global);
 
     return 0;
 }
@@ -209,6 +222,8 @@ void inicializar_bitmap()
     // Hello UTNSO (tengo ahora en el archivo)
 
     log_info(storage_log, "bitmap inicializado");
+
+    free(bitmap_path);
 }
 
 
@@ -823,6 +838,9 @@ void iniciar_config()
     LOG_LEVEL = config_get_string_value(storage_config, "LOG_LEVEL");
 
     log_info(storage_log, "archivo de config creado correctamente");
+
+    config_destroy(storage_config);
+    config_destroy(network_config);
 }
 
 bool existe_dir(const char *path)
@@ -2125,6 +2143,10 @@ void crear_bloque_fisico_0000()
         fclose(archivo_bloque_0000);
         log_info(storage_log, "archivo fisico bloque 0000 creado", file_path);
     }
+
+    free(path);
+    free(file_path);
+
 }
 
 void crear_initial_file_tag_carp_log_blocks()
@@ -2135,6 +2157,8 @@ void crear_initial_file_tag_carp_log_blocks()
     string_append(&files_path, "logical_blocks/");
 
     verificar_dir(files_path);
+
+    free(files_path);
 }
 
 void crear_initial_file_tag_arch_metadata()
@@ -2147,7 +2171,8 @@ void crear_initial_file_tag_arch_metadata()
 
     t_config *initial_file_tag_arch_metadata = config_create(initial_file_tag_arch_metadata_path);
 
-    /*config_set_value(t_config*, char *key, char *value);*/
+    free(initial_file_tag_arch_metadata_path);
+
 
     char *key1 = "TAMAÑO";
     char *numero_en_string = string_itoa(0);
@@ -2163,6 +2188,7 @@ void crear_initial_file_tag_arch_metadata()
     config_save(initial_file_tag_arch_metadata);
 
     log_info(storage_log, "archivo de metadata creado");
+
 }
 
 void crear_initial_file_tag()
@@ -2173,6 +2199,8 @@ void crear_initial_file_tag()
     string_append(&files_path, "BASE/");
 
     verificar_dir(files_path);
+
+    free(files_path);
 }
 void crear_initial_file()
 {
@@ -2182,6 +2210,8 @@ void crear_initial_file()
     string_append(&files_path, "initial_file/");
 
     verificar_dir(files_path);
+
+    free(files_path);
 }
 
 void crear_directorio_files()
@@ -2191,6 +2221,8 @@ void crear_directorio_files()
     string_append(&files_path, "/files/");
 
     verificar_dir(files_path);
+
+    free(files_path);
 }
 
 void crear_directorio_physical_blocks()
@@ -2200,6 +2232,8 @@ void crear_directorio_physical_blocks()
     string_append(&block_hash_index_path, "/physical_blocks/");
 
     verificar_dir(block_hash_index_path);
+
+    free(block_hash_index_path);
 }
 
 void crear_blocks_hash_index()
@@ -2213,6 +2247,8 @@ void crear_blocks_hash_index()
     blocks_hash_index = config_create(&block_hash_index_path);
 
     log_info(storage_log, "Nuevo blocks_hash_index creado");
+
+    free(block_hash_index_path);
 }
 
 void crear_bitmap()
@@ -2227,6 +2263,8 @@ void crear_bitmap()
         log_error(storage_log, "crear_bitmap: fopen falló %s", bitmap_path);
         return;
     }
+
+    free(bitmap_path);
 
     int fildes = fileno(archivo_bitmap);
 
@@ -2264,4 +2302,5 @@ void crear_bitmap()
     // No cerrar antes de desmapear: dejamos que la función que cierre/frees haga munmap/close cuando corresponda,
     // o si querés desmapear ya:
     // bitarray_destroy(bitarray); munmap(mappeo, tam_bytes); fclose(archivo_bitmap);
+
 }
