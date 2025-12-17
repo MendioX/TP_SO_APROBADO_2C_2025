@@ -8,6 +8,7 @@
 
 typedef struct {
     int id;
+    int worker_id;
     int fd;
     MODULE_NAME module_name;
     bool active;  // o un enum si querés más prolijo

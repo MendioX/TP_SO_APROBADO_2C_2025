@@ -113,6 +113,7 @@ while (true)
 
 						conexion_t* nueva = malloc(sizeof(conexion_t));
 						nueva->id =  msj_recibido->modulo_name == QUERY ? (id_global_counter) : (id_global_counter_workers);
+                        nueva->worker_id = msj_recibido->modulo_name == WORKER ? msj_recibido->worker_id : -1;
 						nueva->fd = fd_nuevo_cliente;
 						nueva->module_name = msj_recibido->modulo_name;
 						nueva->active = true; 
@@ -972,17 +973,38 @@ void* hilo_monitor_conexiones(void* _) {
                 }
                 else if (conn->module_name == WORKER) {
                     pthread_mutex_lock(&mutex_workers);
-                    worker* w = buscar_worker_por_id(conn->id);
+                    worker* w = buscar_worker_por_id(conn->worker_id);
                     if (w != NULL && w->libre) {
 
                         char buffer_w;
                         int resultado_w = recv(conn->fd, &buffer_w, 1, MSG_PEEK | MSG_DONTWAIT);
                         
                         if (resultado_w == 0) {
+
+                                worker* w_encontrado = NULL;
+                                    int index = -1;
+
+                                    // Buscar el worker asociado a la query
+                                    for (int i = 0; i < list_size(lista_workers); i++) {
+                                        worker* w = list_get(lista_workers, i);
+
+                                        if (w->worker_id == conn->worker_id) {
+                                            w_encontrado = w;
+                                            index = i;
+                                            break;
+                                        }
+                                    }
+
+                                    // Hacer copia para log si hace falta
+                            worker w_copia = *w_encontrado;
+                            list_remove(lista_workers, index);
+
+
+                            log_info(master_log, "## Se desconecta el Worker <%d>  - Cantidad total de Workers: <%d>",w_copia.worker_id  , list_size(lista_workers));
                             // 🔴 Desconexión detectada
-                            log_warning(master_log,
-                                        "Se detectó desconexión del módulo WORKER (fd=%d, id=%d)",
-                                        conn->fd, conn->id);
+                                // log_warning(master_log,
+                                //             "Se detectó desconexión del módulo WORKER (fd=%d, id=%d)",
+                                //             conn->fd, conn->worker_id);
 
                                     conn->active = false;
                                     close(conn->fd);
@@ -1242,4 +1264,18 @@ int list_find_index(t_list* list, void* element) {
             return i;
     }
     return -1;
+}
+
+
+worker* buscar_worker_por_id(int id) {
+    if (lista_workers == NULL)
+        return NULL;
+
+    for (int i = 0; i < list_size(lista_workers); i++) {
+        worker* w = list_get(lista_workers, i);
+        if (w != NULL && w->worker_id == id) {
+            return w;
+        }
+    }
+    return NULL;
 }
