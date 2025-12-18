@@ -2105,7 +2105,12 @@ void inicializar_fz_nuevo()
     log_debug(storage_log, "Cant bytes: %zu", buffer);
     fclose(arch_log);
 
-    free(path_arch_log); free(block_hash_index_path); free(digest); free(valor); free(key1); free(contenido);
+    free(path_arch_log); 
+    free(block_hash_index_path); 
+    free(digest); 
+    free(valor); 
+    // free(key1); 
+    free(contenido);
 
     log_info(storage_log, "archivo log actualizado");
     config_destroy(blocks_hash_index);
