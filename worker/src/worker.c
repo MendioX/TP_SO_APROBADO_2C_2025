@@ -172,6 +172,7 @@ void flushearArchivo(file_en_memoria* archivo){
     for(int i = 0; i < list_size(archivo->paginas) ; i++){
         paginaLeida = list_get(archivo->paginas, i);
         if(paginaLeida->presente == true && paginaLeida->modificada == true){
+            if(errorDeQuery) return;
             flushearPagina(paginaLeida);
         }
     }
@@ -315,10 +316,12 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
         //Tengo que cambiar el bit de modificado para que se tenga en cuenta para el flush y el bitUSO para el CLOCK, y la pagina fue usada recientemente => la muevo al final de la lista de usadas
         pag->modificada = true;
         pag->bitUso = 1;
-        bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
-        if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE LISTAPAGINASPRESENTES AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
-        list_add(MEMORIA->listaPaginasPresentes, pag);
-        
+
+        if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "LRU")){
+            bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+            if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE LISTAPAGINASPRESENTES AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+            list_add(MEMORIA->listaPaginasPresentes, pag);
+        }
 
         //Si se llego hasta aca y sobra texto a copiar quedan pags por llenar, pasan las siguientes cosas:
         //el offset en la pag pasa a ser 0, el numero de pagina aumenta, aparece un offset en el texto a copiar 
@@ -347,6 +350,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     int LecturaRestante = msg->INFOWorkerStorage.tamanio;
     
     char* MemoriaLeida = malloc(msg->INFOWorkerStorage.tamanio+1);
+    memset(MemoriaLeida, ' ', msg->INFOWorkerStorage.tamanio + 1);
 
     while(LecturaRestante>0){
         // Tiene que buscar el archivo en la lista de filesactivos para saber si esta las paginas que quiero leer, si no esta va a tirar pagefault
@@ -360,12 +364,16 @@ void ejecutarREAD(struct MyStructureMessage* msg){
             return;
         }
 
+        imprimirMemoriaEnPantalla();
+
         //Como se leyó, fue usada, cambio el bitUSO
         pag->bitUso = 1;
-        bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
-        if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE LISTAPAGINASPRESENTES AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
-        list_add(MEMORIA->listaPaginasPresentes, pag);
-        
+
+        if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "LRU")){
+            bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+            if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE LISTAPAGINASPRESENTES AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+            list_add(MEMORIA->listaPaginasPresentes, pag);
+        }
         
 
         int cantidadALeer;
@@ -379,12 +387,16 @@ void ejecutarREAD(struct MyStructureMessage* msg){
         // Leer de la memoria
         char* contenidoLeido = malloc(cantidadALeer+ 1);
         memcpy(contenidoLeido, (char*)MEMORIA->Memoria + (pag->marco * MEMORIA->tamanioPagina) + offsetpagina, cantidadALeer);
-        memcpy(MemoriaLeida + offsetLectura, contenidoLeido, cantidadALeer);
         contenidoLeido[cantidadALeer] = '\0';
-    
-        
+        memcpy(MemoriaLeida + offsetLectura, contenidoLeido, cantidadALeer);
+
         int direccionFisica = pag->marco * MEMORIA->tamanioPagina +offsetpagina;
         log_info(worker_log,"Query <%d>: Acción: <LEER> - Dirección Física: <%d> - Valor: <%s>", loguearIDQuery, direccionFisica, contenidoLeido);
+        
+        free(contenidoLeido);
+        offsetLectura = offsetLectura + cantidadALeer;
+        
+            
 
         // Aplicar retardo de memoria
         usleep(RETARDO_MEMORIA*1000);
@@ -393,13 +405,13 @@ void ejecutarREAD(struct MyStructureMessage* msg){
         //el offset en la pag pasa a ser 0, el numero de pagina aumenta, aparece un offset en el texto a copiar 
         numPagina++;
         primeraIteracion = false;
-        offsetLectura = offsetLectura + cantidadALeer;
         offsetpagina = 0;
         LecturaRestante = LecturaRestante - cantidadALeer;//Este solamente por si llega a la ultima pagina y quedo un cachito de texto 
-        free(contenidoLeido);
+        
+    
     }
 
-     //Creo el msj para master
+    //Creo el msj para master
     struct MyStructureMessage* msg1 = crear_mensaje(); //Para enviarle a master lo leido
     msg1->request = DATA_READ;
 
@@ -512,6 +524,7 @@ void ejecutarFLUSH(struct MyStructureMessage* msg){
     file_en_memoria* archivoAFlushear;
     archivoAFlushear = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
     flushearArchivo(archivoAFlushear); //mando todo el archivo, flushear se encarga de leer todas las pags de ese archivo
+    if(errorDeQuery) return;
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <FLUSH>", loguearIDQuery);
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
@@ -686,7 +699,8 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
 }
 
 void* queryControl(void* arg){
-    imprimirBitmapYListaPresentes(); 
+    imprimirMemoriaEnPantalla();
+    imprimirBitmapYListaPresentes();
     struct MyStructureMessage* msj_exec = (struct MyStructureMessage*)arg;
     
     /*NO LO PUDE HACER FUNCIONAR CON ESTO

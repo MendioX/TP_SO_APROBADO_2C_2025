@@ -10,8 +10,7 @@ void inicializarMemoriaInterna (){
 
     memset(MEMORIA->Memoria, ' ', MEMORIA->tamanioMemoria); //LLeno toda la memoria con " " sino me la llena de basura
 
-    MEMORIA->clockParaFile = 0;
-    MEMORIA->clockParaPagina = 0;
+    MEMORIA->clockParaCLOCKM = 0;
     MEMORIA->retardo = RETARDO_MEMORIA;
     MEMORIA->cantMarcos = TAM_MEMORIA / MEMORIA->tamanioPagina;
     MEMORIA->bitmap = malloc(MEMORIA->cantMarcos * sizeof(int)); //No puede ser un array sin malloc porque se perdería despues de iniciar la memint
@@ -52,118 +51,85 @@ void finalizarMemoriaInterna() {
 
 //-------------------------------------------------------------FUNCIONES DE PAGINACIÓN----------------------------------------------------------------------------
 int buscar00(){
-    pagina* paginaAuxiliar = NULL; //Necesito liberar la pagina a lo ultimo asi que creo este para guardar si encuentro victima
-    int clockFileAUX = MEMORIA->clockParaFile;
-    int clockPaginaAUX = MEMORIA->clockParaPagina;
-    int marcoLiberado = -1;
-    int encontrado = 0; //Porque sino aumento dos veces el puntero si encuentra y me arruina el algoritmo
-
-    for(int i = 0; i < list_size(MEMORIA->filesActivos); i++){
-        file_en_memoria* archivo = list_get(MEMORIA->filesActivos, clockFileAUX); //
-        for(clockPaginaAUX ; clockPaginaAUX < list_size(archivo->paginas); clockPaginaAUX++){
-            pagina* pag = list_get(archivo->paginas, clockPaginaAUX);
-            
-            if(pag->presente && pag->modificada == false && pag->bitUso == 0){
-                marcoLiberado = pag->marco;
-                encontrado = 1;
-                clockPaginaAUX++;  // Para que proxima busqueda empiece desde la siguiente pagina
-                paginaAuxiliar = pag;
-                fileVictima = archivo->file;
-                tagVictima = archivo->tag;
-                pagVictima = pag->numPagina;
-                bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
-                if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
-        
-                break;
-            }
-        }
-        //No encontro ninguna victima en toda la tabla de paginas (por lo tanto estoy en el final), tengo que reiniciar el punteropagina y aumentar el punterfile
-        if(encontrado == 0){ 
-            clockPaginaAUX = 0;
-        }
-        MEMORIA->clockParaPagina = clockPaginaAUX;
-
-        if(encontrado == 1){ 
-            break; //Si habia encontrado corta porque sino me va a correr el puntero de archivos
-        }
-
-        // Pasar al siguiente archivo si no encontro, y si llego al final vuelve a arrancar desde el inicio de la lista
-        clockFileAUX++;
-        if(clockFileAUX >= list_size(MEMORIA->filesActivos)){
-            clockFileAUX = 0;
-        }
-        MEMORIA->clockParaFile = clockFileAUX;
-    }
+    /*REIMPLEMENTACION CLOCK, voy a usar la misma lista que para el LRU, corriendo el puntero solo cuando se reemplaza una pagina
+    y tambien cuando a la que iba a ser seleccionada se le da una segunda oportundiad.
     
-    //Si encontre algun (0,0) no tengo que flushear nada porque no esta modificado
-    if (paginaAuxiliar){
-        // Limpio la página
-        paginaAuxiliar->presente = false;
-        MEMORIA->bitmap[marcoLiberado] = 0;
-        log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, marcoLiberado, fileVictima, tagVictima);
-        return marcoLiberado;
+    en esta busco modificado = false y bituso = 0
+
+    ->Tengo que actualizar la listaPaginasPresentes, cuando se encuentra la victima se elimina de la lista ✓
+    ->poner presente=false si se encontro victima ✓
+    ->actualizar victimas (fileVictima, pagVictima, tagVictima) ✓
+    ->retornar marcoLibre si se encontro la victima (Y si no tambien, pero devuelve -1) ✓
+    -> Loguear que se libera el marco ✓
+    */
+
+    int marcoLiberado = -1;
+
+
+    for(int i = 0; i < list_size(MEMORIA->listaPaginasPresentes); i++){
+
+        pagina* pag = list_get(MEMORIA->listaPaginasPresentes,MEMORIA->clockParaCLOCKM);
+
+        if(pag->modificada == false && pag->bitUso == 0){
+
+            pag->presente = false;
+            marcoLiberado = pag->marco;
+            MEMORIA->bitmap[marcoLiberado] = 0;
+
+            fileVictima = pag->file;
+            tagVictima = pag->tag;
+            pagVictima = pag->numPagina;
+            log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, marcoLiberado, fileVictima, tagVictima);
+
+            bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+            if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+
+            MEMORIA->clockParaCLOCKM++;
+            if(MEMORIA->clockParaCLOCKM >= MEMORIA->cantMarcos) MEMORIA->clockParaCLOCKM = 0;
+            break;
+        }
+
+        MEMORIA->clockParaCLOCKM++;
+        if(MEMORIA->clockParaCLOCKM >= MEMORIA->cantMarcos) MEMORIA->clockParaCLOCKM = 0;
     }
+
     return marcoLiberado;
 }
 
 int buscar01(){
     //Misma logica que buscar01, solamente que tengo que cambiar el bit de uso si el que recorro tiene bitUSO==1
-    //Y ahora buesco modificado = true y BitUSO = 1
-    pagina* paginaAuxiliar = NULL; //Necesito flushear y liberar la pagina a lo ultimo asi que creo este para guardar si encuentro victima
-    file_en_memoria* archivoAuxiliar = NULL; //Ademas flushearPagina me pide el archivo asi que tengo que crear este tambien para guardar la info
-    int clockFileAUX = MEMORIA->clockParaFile;
-    int clockPaginaAUX = MEMORIA->clockParaPagina;
+    //Y ahora busco modificado = true y BitUSO = 0. A medida que recorro las posiciones si estaban con bitUso=1 se lo cambio a 0
     int marcoLiberado = -1;
-    int encontrado = 0; //Porque sino aumento dos veces el puntero si encuentra y me arruina el algoritmo
+    pagina* pag = NULL;
 
-    for(int i=0; i< list_size(MEMORIA->filesActivos); i++){
-        file_en_memoria* archivo = list_get(MEMORIA->filesActivos, clockFileAUX); //
-        for(clockPaginaAUX ; clockPaginaAUX < list_size(archivo->paginas); clockPaginaAUX++){
-            pagina* pag = list_get(archivo->paginas, clockPaginaAUX);
-            if(pag->presente && pag->modificada==true && pag->bitUso==0){
-                marcoLiberado = pag->marco;
-                encontrado = 1;
-                clockPaginaAUX++;  // Para que proxima busqueda empiece desde la siguiente pagina
-                paginaAuxiliar = pag;
-                archivoAuxiliar = archivo;
-                fileVictima = archivo->file;
-                tagVictima = archivo->tag;
-                pagVictima = pag->numPagina;
-                bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
-                if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
-                break;
-            }
-            if(pag->bitUso == 1) pag->bitUso = 0;
-        }
-        //No encontro ninguna victima en toda la tabla de paginas (por lo tanto estoy en el final), tengo que reiniciar el punteropagina y aumentar el punterfile
-        if(encontrado==0){ 
-            clockPaginaAUX = 0;
-        }
-        MEMORIA->clockParaPagina = clockPaginaAUX;
-
-        if(encontrado==1){ 
-            break; //Si habia encontrado corta porque sino me va a correr el puntero de archivos
-        }
-
-        // Pasar al siguiente archivo si no encontro, y si llego al final vuelve a arrancar desde el inicio de la lista
-        clockFileAUX++;
-        if(clockFileAUX >= list_size(MEMORIA->filesActivos)){
-            clockFileAUX = 0;
-        }
-        MEMORIA->clockParaFile = clockFileAUX;
-    }
-    
-    //Si encontre algun (0,1) tengo que flushear porque esta modificado
-    if (paginaAuxiliar){
-
-        //Flusheo
-        flushearPagina(paginaAuxiliar);
+    for(int i=0; i< list_size(MEMORIA->listaPaginasPresentes); i++){
         
-        // Limpio la página
-        paginaAuxiliar->presente = false;
-        MEMORIA->bitmap[marcoLiberado] = 0;
-        log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, marcoLiberado, fileVictima, tagVictima);
-        return marcoLiberado;
+        pag = list_get(MEMORIA->listaPaginasPresentes, MEMORIA->clockParaCLOCKM);
+
+        if(pag->modificada==true && pag->bitUso == 0){
+            
+            pag->presente = false;
+            pag->bitUso = 0;
+            marcoLiberado = pag->marco;
+            MEMORIA->bitmap[marcoLiberado] = 0;
+            flushearPagina(pag);//Flusheo
+
+            fileVictima = pag->file;
+            tagVictima = pag->tag;
+            pagVictima = pag->numPagina;
+            log_info(worker_log, "Query <%d>: Se libera el Marco: <%d> perteneciente al - File: <%s> - Tag: <%s>", loguearIDQuery, marcoLiberado, fileVictima, tagVictima);
+
+            bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
+            if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
+
+            MEMORIA->clockParaCLOCKM++;
+            if(MEMORIA->clockParaCLOCKM >= MEMORIA->cantMarcos) MEMORIA->clockParaCLOCKM = 0;
+            break;
+        }
+        
+        pag->bitUso = 0;
+        MEMORIA->clockParaCLOCKM++;
+        if(MEMORIA->clockParaCLOCKM >= MEMORIA->cantMarcos) MEMORIA->clockParaCLOCKM = 0;
     }
 
     //Si no encontre marcoLiberado queda en -1 porque se tiene que volver a ejecutar el buscar00
@@ -220,9 +186,9 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
 
         for(int i = 0; i<2 ; i++){ //Como mucho se va a repetir 2 veces, si no devuelve nada esta mal hecho
             marcoLiberado = buscar00();
-            if (marcoLiberado >= 0 ) return marcoLiberado;
+            if (marcoLiberado >= 0 && marcoLiberado < MEMORIA->cantMarcos) return marcoLiberado;
             marcoLiberado = buscar01();
-            if (marcoLiberado >= 0 ) return marcoLiberado;
+            if (marcoLiberado >= 0 && marcoLiberado < MEMORIA->cantMarcos) return marcoLiberado;
         }
         
     }
@@ -328,8 +294,13 @@ void* pageFault (char* file, char* tag, int numeropagina){
         return;
     }
 
-    //Ya recibi un struct con la pagina que necesitaba y su contenido, tengo que meter el contenido en el malloc de memoria y asociar la pagina al file
-    memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), recibido->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
+    if(string_equals_ignore_case(recibido->INFOWorkerStorage.contenido, " ")|| string_equals_ignore_case(recibido->INFOWorkerStorage.contenido, "")){
+        memset((char*)MEMORIA->Memoria + (marcolibre*MEMORIA->tamanioPagina), ' ', MEMORIA->tamanioPagina);
+    } else{
+        //Ya recibi un struct con la pagina que necesitaba y su contenido, tengo que meter el contenido en el malloc de memoria y asociar la pagina al file
+        memcpy(MEMORIA->Memoria+(marcolibre*MEMORIA->tamanioPagina), recibido->INFOWorkerStorage.contenido, MEMORIA->tamanioPagina);
+    }
+    imprimirMemoriaEnPantalla();
     usleep(RETARDO_MEMORIA * 1000);
 
     //busco el filetag en memoria para asignarle marco a la pagina
@@ -354,7 +325,13 @@ void* pageFault (char* file, char* tag, int numeropagina){
     if(pag->tag != NULL) free (pag->tag);
     pag->file = string_duplicate(file);
     pag->tag = string_duplicate(tag);
-    list_add(MEMORIA->listaPaginasPresentes, pag);
+
+    if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "LRU")) list_add(MEMORIA->listaPaginasPresentes, pag);
+    if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "CLOCK-M")){
+        if(MEMORIA->clockParaCLOCKM == 0 || list_size(MEMORIA->listaPaginasPresentes) < MEMORIA->cantMarcos){
+            list_add(MEMORIA->listaPaginasPresentes, pag);
+        } else list_add_in_index(MEMORIA->listaPaginasPresentes, MEMORIA->clockParaCLOCKM - 1, pag);
+    }
 
     log_info(worker_log, "Query <%d>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearIDQuery, file, tag, numeropagina, marcolibre);
 

@@ -52,8 +52,7 @@ typedef struct
     size_t tamanioPagina; //Para guardar el tamaño de cada pagina
     int retardo; //Cuanto debe esperar antes de volver a leer o escribir
     int cantMarcos;
-    int clockParaFile;
-    int clockParaPagina;
+    int clockParaCLOCKM;
     int* bitmap;
     t_list* filesActivos;
     t_list* listaPaginasPresentes;
@@ -102,5 +101,9 @@ void ejecutarEND(void);
 
 //Funcion de leak:
 void destruirStruct(struct MyStructureMessage* msg);
+
+//Funciones de debug
+void imprimirMemoriaEnPantalla();
+void imprimirBitmapYListaPresentes();
 
 #endif
