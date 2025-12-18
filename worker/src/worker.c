@@ -172,6 +172,7 @@ void flushearArchivo(file_en_memoria* archivo){
     for(int i = 0; i < list_size(archivo->paginas) ; i++){
         paginaLeida = list_get(archivo->paginas, i);
         if(paginaLeida->presente == true && paginaLeida->modificada == true){
+            if(errorDeQuery) return;
             flushearPagina(paginaLeida);
         }
     }
@@ -523,6 +524,7 @@ void ejecutarFLUSH(struct MyStructureMessage* msg){
     file_en_memoria* archivoAFlushear;
     archivoAFlushear = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
     flushearArchivo(archivoAFlushear); //mando todo el archivo, flushear se encarga de leer todas las pags de ese archivo
+    if(errorDeQuery) return;
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <FLUSH>", loguearIDQuery);
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
