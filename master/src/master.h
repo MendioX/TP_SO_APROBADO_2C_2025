@@ -68,6 +68,11 @@ extern int fd_sv_master;
 extern int id_global_counter;
 extern int id_global_counter_workers;
 
+// Agrega después de tus variables globales:
+extern t_config* master_config_global ;
+extern t_config* network_config_global ;
+
+
 void iniciar_config();
 
 
@@ -121,4 +126,6 @@ bool _esta_libre(void* elem);
 bool _buscar_por_query_id(void* elem);
 worker* buscar_worker_por_id(int id);
 void log_status_queues(); 
+void limpiar_todos_recursos(); 
+void manejar_senal_terminacion(int signal_num) ;
 #endif

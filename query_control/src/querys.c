@@ -7,20 +7,28 @@ char* LOG_LEVEL= NULL;
 
 int fd_sv_master = NULL ;
 
+t_config* query_config = NULL;
 
 void iniciar_config(){
 
-	t_config* storage_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
-	
-	if(storage_config == NULL){
+	signal(SIGINT, manejar_senal_terminacion);   // Ctrl+C
+    signal(SIGTERM, manejar_senal_terminacion);  // kill command
+    signal(SIGSEGV, manejar_senal_terminacion);  // Segmentation fault
+
+	char* config_path = string_from_format("configs/%s.cfg", archivo_config);
+	// t_config* query_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
+	 query_config = config_create(config_path);
+
+	  free(config_path);
+	if(query_config == NULL){
 		perror("Error al cargar el config");
 		exit(EXIT_FAILURE);
 	}
 
 
-	PUERTO_MASTER = config_get_string_value(storage_config,"PUERTO_MASTER");
-	IP_MASTER = config_get_string_value(storage_config,"IP_MASTER");
-	LOG_LEVEL = config_get_string_value(storage_config,"LOG_LEVEL");
+	PUERTO_MASTER = (char*)config_get_string_value(query_config,"PUERTO_MASTER");
+	IP_MASTER = (char*)config_get_string_value(query_config,"IP_MASTER");
+	LOG_LEVEL = (char*)config_get_string_value(query_config,"LOG_LEVEL");
 
 
 }
@@ -38,6 +46,7 @@ void * hilo_query(){
 	if (fd_sv_master == NULL)
 	{
 		log_error(query_log,"## Query Finalizada - Fallo la conexion a Master");
+		return NULL;
 
 	}else{
 
@@ -51,13 +60,16 @@ void * hilo_query(){
 		msg->modulo_name = QUERY;
 		msg->request = HANDSHAKE;
 		msg->response = OK;
-		msg->text = "SOY UN QUERY";
+		free(msg->text);
+		msg->text = strdup("SOY UN QUERY");
+		free(msg->query_name);
 		msg->query_name = strdup(archivo_query);
 		msg->query_prioridad = prioridad;
 
 		// request
 
 		enviar_struct(msg,fd_sv_master);
+		destruir_struct(msg);
 		log_info(query_log, "## Solicitud de ejecución de Query: %s, prioridad: %d", archivo_query, prioridad);
 
 	
@@ -106,6 +118,8 @@ void * hilo_query(){
 				
 				close(fd_sv_master);
 				log_info(query_log, "## Query Finalizada - END");
+
+				destruir_struct(msg_recibido);
 				return NULL;
 			}
 
@@ -116,10 +130,12 @@ void * hilo_query(){
 				
 				close(fd_sv_master);
 				log_info(query_log, "## Query Finalizada - DESCONEXION DE WORKER");
+
+				destruir_struct(msg_recibido);
 				return NULL;
 			}
 		
-		
+			destruir_struct(msg_recibido);
 			break;
 	
 
@@ -128,4 +144,65 @@ void * hilo_query(){
 		
 
 
+}
+
+
+
+void limpiar_todos_recursos() {
+    // 1. Liberar strings globales (SI los copiaste con strdup)
+		// if (PUERTO_MASTER) {
+		// 	free(PUERTO_MASTER);
+		// 	PUERTO_MASTER = NULL;
+		// }
+		// if (IP_MASTER) {
+		// 	free(IP_MASTER);
+		// 	IP_MASTER = NULL;
+		// }
+		// if (LOG_LEVEL) {
+		// 	free(LOG_LEVEL);
+		// 	LOG_LEVEL = NULL;
+		// }
+		
+	  if (archivo_config) {
+        free(archivo_config);
+        archivo_config = NULL;
+    }
+
+
+	  if (archivo_query) {
+        free(archivo_query);
+        archivo_query = NULL;
+    }
+    
+
+    // 2. Destruir configuraciones
+    if (query_config) {
+        config_destroy(query_config);
+        query_config = NULL;
+    }
+ 
+  
+    
+
+    
+    // 6. Liberar logger si existe
+    if (query_log) {
+        log_destroy(query_log);
+        query_log = NULL;
+    }
+    
+    printf("\n✅ Recursos liberados correctamente\n");
+}
+
+
+void manejar_senal_terminacion(int signal_num) {
+    printf("\n🔴 Señal %d recibida. Finalizando limpiamente...\n", signal_num);
+    
+    // Si usas logging:
+    if (query_log) {
+        log_info(query_log, "Se recibió señal %d. Liberando recursos...", signal_num);
+    }
+    
+    limpiar_todos_recursos();
+    exit(0);
 }

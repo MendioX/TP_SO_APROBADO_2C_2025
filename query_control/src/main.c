@@ -19,13 +19,13 @@ int main(int argc, char* argv[]) {
     prioridad = atoi(aux_prio);
     iniciar_config();
 
-
+    free(aux_prio);
     pthread_t t_query;
 
     pthread_create(&t_query, NULL, hilo_query, NULL);
 
     pthread_detach(t_query);	
     pthread_exit(NULL);
-
+    limpiar_todos_recursos();
     return 0;
 }
