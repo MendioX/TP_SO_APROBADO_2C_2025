@@ -33,6 +33,6 @@ int main(int argc, char* argv[]) {
     pthread_detach(t_master_plani);
     pthread_detach(t_monitor);
     pthread_exit(NULL); // evita que muera el main mientras ejecutan los hilos
-
+    limpiar_todos_recursos();
     return 0;
 }

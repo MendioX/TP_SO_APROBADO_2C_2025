@@ -28,8 +28,15 @@ pthread_mutex_t mutex_exit;
 pthread_mutex_t mutex_conexiones;
 pthread_mutex_t mutex_plani_desalojo;
 
+// Agrega después de tus variables globales:
+t_config* master_config_global = NULL;
+t_config* network_config_global = NULL;
+
 
 void iniciar_config(){
+    signal(SIGINT, manejar_senal_terminacion);   // Ctrl+C
+    signal(SIGTERM, manejar_senal_terminacion);  // kill command
+    signal(SIGSEGV, manejar_senal_terminacion);  // Segmentation fault
 
 	// inicio diccionario queue y lista - levanto config
 	conexiones = dictionary_create();
@@ -40,28 +47,39 @@ void iniciar_config(){
 	q_exec = queue_create();
 	q_exit = queue_create();
 
-	t_config* master_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
-     t_config *network_config = config_create("configs/network.cfg");
+	// t_config* master_config = config_create(string_from_format("configs/%s.cfg", archivo_config));
+    //  t_config *network_config = config_create("configs/network.cfg");
+      char * config_path = string_from_format("configs/%s.cfg", archivo_config);
+     char * network_path = strdup("configs/network.cfg");
+     master_config_global = config_create(config_path);
+     network_config_global = config_create(network_path);
 
+    free(config_path);
+    free(network_path);
 
     //t_config *master_config = config_create(string_from_format("/home/utnso/tp-2025-2c-KernelPanic/master/configs/master1.cfg", archivo_config));
 
 	
-	if(master_config == NULL){
+	if(master_config_global == NULL){
 		perror("Error al cargar el config");
 		exit(EXIT_FAILURE);
 	}
 
-    if(network_config == NULL){
+    if(network_config_global == NULL){
 		perror("Error al cargar el config RED");
 		exit(EXIT_FAILURE);
 	}
 
 
-	PUERTO_ESCUCHA = config_get_string_value(network_config,"PUERTO_ESCUCHA");
-    ALGORITMO_PLANIFICACION = config_get_string_value(master_config,"ALGORITMO_PLANIFICACION");
-    TIEMPO_AGING = config_get_int_value(master_config,"TIEMPO_AGING");
-    LOG_LEVEL = config_get_string_value(master_config,"LOG_LEVEL");
+	PUERTO_ESCUCHA = (char*)config_get_string_value(network_config_global,"PUERTO_ESCUCHA");
+    ALGORITMO_PLANIFICACION = (char*)config_get_string_value(master_config_global,"ALGORITMO_PLANIFICACION");
+    TIEMPO_AGING = config_get_int_value(master_config_global,"TIEMPO_AGING");
+    LOG_LEVEL = (char*)config_get_string_value(master_config_global,"LOG_LEVEL");
+
+        if (!PUERTO_ESCUCHA || !ALGORITMO_PLANIFICACION || !LOG_LEVEL) {
+        perror("❌ Error: valores de configuración nulos");
+        exit(EXIT_FAILURE);
+    }
 
         // config_destroy(master_config);
         // config_destroy(network_config);
@@ -131,6 +149,7 @@ while (true)
 									/* encolamos la query en la esructura */
 
 									query* nueva_query = malloc(sizeof(query));
+                                    // free(nueva_query->archivo_query);
 									nueva_query->archivo_query = strdup(msj_recibido->query_name); //ajustar struct para que le llegue el dato correcto
 									nueva_query->id = id_global_counter;
 									nueva_query->prioridad = msj_recibido->query_prioridad; //ajustar struct para que le llegue el dato correcto
@@ -176,6 +195,8 @@ while (true)
 
 		break;
 	 }
+
+     destruir_struct(msj_recibido);
 	}
 }
 
@@ -402,11 +423,15 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 		msg->modulo_name = MASTER;
 		msg->request = INIT_QUERY;
 		msg->response = OK;
-		msg->text = "Dispatch de Query";
+        free(msg->text);
+		msg->text = strdup("Dispatch de Query");
+        free(msg->query_name);
 		msg->query_name = strdup(q_element_exec->archivo_query); // aca va el path de la query
         msg->query_pc = q_element_exec->pc;
         msg->query_id = q_element_exec->id;
 		enviar_struct(msg,worker_element->fd);
+
+        destruir_struct(msg);
 
 		worker* worker_copy = malloc(sizeof(worker));
 		*worker_copy = *worker_element; // copia por valor toda la estructura
@@ -553,7 +578,8 @@ void* hilo_response_worker(void* arg){
 			// update structs por desconexion del worker
 				
 			update_by_disconnect_worker(w->query_asignada); // manejamos la situacion con la query asignanda en ese momento.
-			return NULL;
+			 free(w);
+            return NULL;
             break;
 			case MENSAJE:
 				log_info(master_log,"NO SE ACEPTAN MENSAJES, SOLO PAQUETES, REVISE SU ESTRUCTURA");
@@ -567,8 +593,8 @@ void* hilo_response_worker(void* arg){
 					/* Codigo para finalizar QUERY */
                     log_info(master_log,"EJECUTANDO - update_by_end ");
                     update_by_end(w->query_asignada , msj_recibido->query_pc);
-                    
-					
+                    destruir_struct(msj_recibido);
+					 free(w);
 					return NULL;
 
 
@@ -585,6 +611,8 @@ void* hilo_response_worker(void* arg){
 				// hacer post a sem ready, marcar worker como libre.
                     update_by_interrupt(w->query_asignada, msj_recibido->query_pc );
                     sem_post(&sem_worker_libre_desalojado);
+                    destruir_struct(msj_recibido);
+                     free(w);
                     return NULL;
 
 				break;
@@ -596,7 +624,7 @@ void* hilo_response_worker(void* arg){
 
 				}
 
-
+                destruir_struct(msj_recibido);
 
 			break;
 		}
@@ -772,9 +800,11 @@ void update_by_disconnect_worker(int id_query) {
 		msg->modulo_name = MASTER;
 		msg->request = ERROR_WORKER;
 		msg->response = OK;
-		msg->text = "Se finalizo la query por Desconexion del WORKER";
+        free(msg->text);
+		msg->text = strdup("Se finalizo la query por Desconexion del WORKER");
 		// msg->query_prioridad = q_element_exec->prioridad;
 		enviar_struct(msg,query_desconectada->fd);
+        destruir_struct(msg);
 
         // elimino la query del registro de conexiones
         clave = string_itoa(query_desconectada->id);
@@ -849,8 +879,9 @@ void update_by_end(int id_query , int pc_update){
     
 
     // Enviar mensaje al QUERY correspondiente informando finalización
-    
-    conexion_t* conn = dictionary_remove(conexiones, string_itoa(id_query));
+    char * key = string_itoa(id_query);
+    conexion_t* conn = dictionary_remove(conexiones, key);
+    free(key);
     pthread_mutex_unlock(&mutex_conexiones);
 
     if (conn) {
@@ -859,10 +890,12 @@ void update_by_end(int id_query , int pc_update){
         msg->modulo_name = MASTER;
         msg->request = END_QUERY;
         msg->response = OK;
-        msg->text = "Query finalizada correctamente";
+        free(msg->text);
+        msg->text = strdup("Query finalizada correctamente");
+        free(msg->query_name);
         msg->query_name = strdup(q_found->archivo_query);
         enviar_struct(msg, conn->fd);
-        // free(msg);
+        destruir_struct(msg);
         close(conn->fd);
     }
     // log_status_queues();
@@ -921,12 +954,14 @@ void update_by_interrupt (int id_query , int pc_update){
 
 void update_by_data_read (int id_query , char* data , char*  tag){
 
+    char * key = string_itoa(id_query);
     pthread_mutex_lock(&mutex_conexiones);
-    conexion_t* conn = dictionary_get(conexiones, string_itoa(id_query));
+    conexion_t* conn = dictionary_get(conexiones, key);
     pthread_mutex_unlock(&mutex_conexiones);
 
     if (!conn) {
         log_warning(master_log, "No se encontró conexión para ID_QUERY=%d al intentar enviar data.", id_query);
+        free(key);
         return;
     }
 
@@ -935,12 +970,16 @@ void update_by_data_read (int id_query , char* data , char*  tag){
     msg->modulo_name = MASTER;
     msg->request = DATA_READ;
     msg->response = OK;
-    msg->INFOWorkerStorage.tag = tag;
+    free(msg->INFOWorkerStorage.tag);
+    msg->INFOWorkerStorage.tag = strdup(tag);
+    free(msg->text);
     msg->text = strdup(data);
+    free( msg->query_name);
     msg->query_name = strdup("DATA_RESPONSE");
 
     enviar_struct(msg, conn->fd);
-    free(msg);
+    destruir_struct(msg);
+     free(key);
 
     log_info(master_log, "Se envió DATA_READ a QUERY ID=%d (FD=%d).", id_query, conn->fd);
 }
@@ -949,9 +988,128 @@ void update_by_data_read (int id_query , char* data , char*  tag){
 
 
 
+// void* hilo_monitor_conexiones(void* _) {
+//     while (true) {
+//         sleep(2); // chequea cada 2 segundos
+
+//         pthread_mutex_lock(&mutex_conexiones);
+
+//         t_list* keys = dictionary_keys(conexiones);
+
+//         for (int i = 0; i < list_size(keys); i++) {
+//             char* key = list_get(keys, i);
+//             char* key_copia = strdup(key);
+//             conexion_t* conn = dictionary_get(conexiones, key_copia);
+//             if (conn == NULL || !conn->active){
+//                  free(key_copia);
+//                  continue;
+//             } 
+
+//             // 🔥 Solo procesamos los módulos QUERY
+//                 // if (conn->module_name != QUERY)
+//                 //     continue;
+
+//                 bool monitorear = false;
+
+//                 if (conn->module_name == QUERY) {
+//                     monitorear = true;
+//                 }
+//                 else if (conn->module_name == WORKER) {
+//                     pthread_mutex_lock(&mutex_workers);
+//                     worker* w = buscar_worker_por_id(conn->worker_id);
+//                     if (w != NULL && w->libre) {
+
+//                         char buffer_w;
+//                         int resultado_w = recv(conn->fd, &buffer_w, 1, MSG_PEEK | MSG_DONTWAIT);
+                        
+//                         if (resultado_w == 0) {
+
+//                                 worker* w_encontrado = NULL;
+//                                     int index = -1;
+
+//                                     // Buscar el worker asociado a la query
+//                                     for (int i = 0; i < list_size(lista_workers); i++) {
+//                                         worker* w = list_get(lista_workers, i);
+
+//                                         if (w->worker_id == conn->worker_id) {
+//                                             w_encontrado = w;
+//                                             index = i;
+//                                             break;
+//                                         }
+//                                     }
+
+//                                     // Hacer copia para log si hace falta
+//                             worker w_copia = *w_encontrado;
+//                             list_remove(lista_workers, index);
+
+
+//                             log_info(master_log, "## Se desconecta el Worker <%d>  - Cantidad total de Workers: <%d>",w_copia.worker_id  , list_size(lista_workers));
+                           
+//                                     conn->active = false;
+//                                     close(conn->fd);
+
+//                                     dictionary_remove_and_destroy(conexiones, key_copia, free);
+//                                       }
+//                             else if (resultado_w < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+//                                 log_error(master_log, "Error al monitorear fd=%d: %s",
+//                                         conn->fd, strerror(errno));
+//                                           free(key_copia);
+//                             }
+                        
+                         
+//                     }else{
+//                         free(key_copia);
+//                     }
+//                     pthread_mutex_unlock(&mutex_workers);
+//                     continue;
+                   
+//                 }
+
+//                 if (!monitorear)
+//                      free(key_copia);
+//                     continue;
+//             if (conn->module_name != QUERY) 
+//                  free(key_copia);
+//                 continue;
+
+//             char buffer;
+//             int resultado = recv(conn->fd, &buffer, 1, MSG_PEEK | MSG_DONTWAIT);
+
+//             if (resultado == 0) {
+//                 // 🔴 Desconexión detectada
+//                 log_warning(master_log,
+//                             "Se detectó desconexión del módulo QUERY_CONTROL (fd=%d, id=%d)",
+//                             conn->fd, conn->id);
+
+//                 conn->active = false;
+//                 close(conn->fd);
+
+//                 // Acción para QUERY desconectado
+//                 update_by_disconnect_query(conn->id);
+
+//                 // Eliminar del diccionario
+//                 dictionary_remove_and_destroy(conexiones, key_copia, free);
+//             }
+//             else if (resultado < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+//                 log_error(master_log, "Error al monitorear fd=%d: %s",
+//                           conn->fd, strerror(errno));
+//                            free(key_copia);
+//             }
+//         }
+
+        
+//          list_destroy(keys);
+//         pthread_mutex_unlock(&mutex_conexiones);
+//     }
+
+//     return NULL;
+// }
+
+
+
 void* hilo_monitor_conexiones(void* _) {
     while (true) {
-        sleep(2); // chequea cada 2 segundos
+        sleep(2);
 
         pthread_mutex_lock(&mutex_conexiones);
 
@@ -959,100 +1117,81 @@ void* hilo_monitor_conexiones(void* _) {
 
         for (int i = 0; i < list_size(keys); i++) {
             char* key = list_get(keys, i);
+
             conexion_t* conn = dictionary_get(conexiones, key);
-            if (conn == NULL || !conn->active) continue;
-
-            // 🔥 Solo procesamos los módulos QUERY
-                // if (conn->module_name != QUERY)
-                //     continue;
-
-                bool monitorear = false;
-
-                if (conn->module_name == QUERY) {
-                    monitorear = true;
-                }
-                else if (conn->module_name == WORKER) {
-                    pthread_mutex_lock(&mutex_workers);
-                    worker* w = buscar_worker_por_id(conn->worker_id);
-                    if (w != NULL && w->libre) {
-
-                        char buffer_w;
-                        int resultado_w = recv(conn->fd, &buffer_w, 1, MSG_PEEK | MSG_DONTWAIT);
-                        
-                        if (resultado_w == 0) {
-
-                                worker* w_encontrado = NULL;
-                                    int index = -1;
-
-                                    // Buscar el worker asociado a la query
-                                    for (int i = 0; i < list_size(lista_workers); i++) {
-                                        worker* w = list_get(lista_workers, i);
-
-                                        if (w->worker_id == conn->worker_id) {
-                                            w_encontrado = w;
-                                            index = i;
-                                            break;
-                                        }
-                                    }
-
-                                    // Hacer copia para log si hace falta
-                            worker w_copia = *w_encontrado;
-                            list_remove(lista_workers, index);
-
-
-                            log_info(master_log, "## Se desconecta el Worker <%d>  - Cantidad total de Workers: <%d>",w_copia.worker_id  , list_size(lista_workers));
-                            // 🔴 Desconexión detectada
-                                // log_warning(master_log,
-                                //             "Se detectó desconexión del módulo WORKER (fd=%d, id=%d)",
-                                //             conn->fd, conn->worker_id);
-
-                                    conn->active = false;
-                                    close(conn->fd);
-
-                                    dictionary_remove_and_destroy(conexiones, key, free);
-                                      }
-                            else if (resultado_w < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
-                                log_error(master_log, "Error al monitorear fd=%d: %s",
-                                        conn->fd, strerror(errno));
-                            }
-                        
-                         
-                    }
-                    pthread_mutex_unlock(&mutex_workers);
-                    continue;
-                   
-                }
-
-                if (!monitorear)
-                    continue;
-            if (conn->module_name != QUERY) 
+            if (conn == NULL || !conn->active)
                 continue;
 
-            char buffer;
-            int resultado = recv(conn->fd, &buffer, 1, MSG_PEEK | MSG_DONTWAIT);
+            bool desconectar = false;
 
-            if (resultado == 0) {
-                // 🔴 Desconexión detectada
-                log_warning(master_log,
-                            "Se detectó desconexión del módulo QUERY_CONTROL (fd=%d, id=%d)",
-                            conn->fd, conn->id);
+            if (conn->module_name == WORKER) {
 
+                pthread_mutex_lock(&mutex_workers);
+
+                worker* w = buscar_worker_por_id(conn->worker_id);
+                if (w != NULL && w->libre) {
+
+                    char buffer;
+                    int r = recv(conn->fd, &buffer, 1, MSG_PEEK | MSG_DONTWAIT);
+
+                    if (r == 0) {
+                        desconectar = true;
+
+                        // eliminar worker
+                        for (int j = 0; j < list_size(lista_workers); j++) {
+                            worker* w_aux = list_get(lista_workers, j);
+                            if (w_aux->worker_id == conn->worker_id) {
+                                worker copia = *w_aux;
+                                list_remove(lista_workers, j);
+
+                                log_info(master_log,
+                                    "## Se desconecta el Worker <%d> - Total: <%d>",
+                                    copia.worker_id, list_size(lista_workers));
+                                break;
+                            }
+                        }
+                    }
+                    else if (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+                        log_error(master_log, "Error fd=%d: %s",
+                                  conn->fd, strerror(errno));
+                    }
+                }
+
+                pthread_mutex_unlock(&mutex_workers);
+            }
+
+            else if (conn->module_name == QUERY) {
+
+                char buffer;
+                int r = recv(conn->fd, &buffer, 1, MSG_PEEK | MSG_DONTWAIT);
+
+                if (r == 0) {
+                    log_warning(master_log,
+                        "Se desconectó QUERY (fd=%d, id=%d)",
+                        conn->fd, conn->id);
+
+                    update_by_disconnect_query(conn->id);
+                    desconectar = true;
+                }
+                else if (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+                    log_error(master_log, "Error fd=%d: %s",
+                              conn->fd, strerror(errno));
+                }
+            }
+
+            if (desconectar) {
                 conn->active = false;
                 close(conn->fd);
 
-                // Acción para QUERY desconectado
-                update_by_disconnect_query(conn->id);
-
-                // Eliminar del diccionario
-                dictionary_remove_and_destroy(conexiones, key, free);
-            }
-            else if (resultado < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
-                log_error(master_log, "Error al monitorear fd=%d: %s",
-                          conn->fd, strerror(errno));
+                dictionary_remove_and_destroy(
+                    conexiones,
+                    key,
+                    free   // libera conexion_t*
+                );
             }
         }
 
-        // list_destroy_and_destroy_elements(keys, free);
+        list_destroy(keys);
         pthread_mutex_unlock(&mutex_conexiones);
     }
 
@@ -1140,9 +1279,10 @@ void update_by_disconnect_query(int id_query) {
                 msg->modulo_name = MASTER;
                 msg->request = INTERRUPT_DISCONNECT_QUERY;
                 msg->response = OK;
-                msg->text = "DESCONEXION DE QUERY";
+                free(msg->text);
+                msg->text = strdup("DESCONEXION DE QUERY");
                 enviar_struct(msg,w->fd);
-
+                destruir_struct(msg);
 
                 // marcar como libre
                 w->libre = true;
@@ -1237,9 +1377,10 @@ void desalojar_worker(int fd_worker){
 		msg->modulo_name = MASTER;
 		msg->request = INTERRUPT;
 		msg->response = OK;
-		msg->text = "Interrupcion de ejecucion de Query";
+        free(msg->text);
+		msg->text = strdup("Interrupcion de ejecucion de Query");
 		enviar_struct(msg,fd_worker);
-        
+        destruir_struct(msg);
 
 }
 
@@ -1278,4 +1419,110 @@ worker* buscar_worker_por_id(int id) {
         }
     }
     return NULL;
+}
+
+
+
+void limpiar_todos_recursos() {
+    // 1. Liberar strings globales (SI los copiaste con strdup)
+            // if (PUERTO_ESCUCHA) {
+            //     free(PUERTO_ESCUCHA);
+            //     PUERTO_ESCUCHA = NULL;
+            // }
+            // if (ALGORITMO_PLANIFICACION) {
+            //     free(ALGORITMO_PLANIFICACION);
+            //     ALGORITMO_PLANIFICACION = NULL;
+            // }
+            // if (LOG_LEVEL) {
+            //     free(LOG_LEVEL);
+            //     LOG_LEVEL = NULL;
+            // }
+        
+    // 2. Destruir configuraciones
+    if (master_config_global) {
+        config_destroy(master_config_global);
+        master_config_global = NULL;
+    }
+    if (network_config_global) {
+        config_destroy(network_config_global);
+        network_config_global = NULL;
+    }
+    
+    // 3. Liberar estructuras de datos (primero vaciarlas si contienen datos dinámicos)
+    if (conexiones) {
+        // IMPORTANTE: Si el diccionario tiene valores dinámicos, liberarlos primero
+        // Ejemplo si guardas structs con malloc:
+        // void* destroy_value(void* value) { free(value); return NULL; }
+        // dictionary_iterator(conexiones, destroy_value);
+        dictionary_destroy(conexiones);
+        dictionary_destroy_and_destroy_elements(conexiones, free);
+        conexiones = NULL;
+    }
+    
+    if (lista_workers) {
+        // Si lista_workers contiene elementos mallocados:
+        // list_destroy_and_destroy_elements(lista_workers, free);
+        list_destroy(lista_workers);
+        lista_workers = NULL;
+    }
+    
+    // 4. Vaciar y destruir colas
+    if (q_ready) {
+        while (!queue_is_empty(q_ready)) {
+            void* elem = queue_pop(q_ready);
+            // Si los elementos son dinámicos: free(elem);
+        }
+        queue_destroy(q_ready);
+        q_ready = NULL;
+    }
+    
+    if (q_exec) {
+        while (!queue_is_empty(q_exec)) {
+            void* elem = queue_pop(q_exec);
+            // free(elem); si es necesario
+        }
+        queue_destroy(q_exec);
+        q_exec = NULL;
+    }
+    
+    if (q_exit) {
+        while (!queue_is_empty(q_exit)) {
+            void* elem = queue_pop(q_exit);
+            // free(elem); si es necesario
+        }
+        queue_destroy(q_exit);
+        q_exit = NULL;
+    }
+    
+    // 5. Destruir semáforos y mutex
+    sem_destroy(&sem_query_ready);
+    sem_destroy(&sem_worker_libre);
+    sem_destroy(&sem_worker_libre_desalojado);
+    pthread_mutex_destroy(&mutex_ready);
+    pthread_mutex_destroy(&mutex_workers);
+    pthread_mutex_destroy(&mutex_exec);
+    pthread_mutex_destroy(&mutex_exit);
+    pthread_mutex_destroy(&mutex_conexiones);
+    pthread_mutex_destroy(&mutex_plani_desalojo);
+    
+    // 6. Liberar logger si existe
+    if (master_log) {
+        log_destroy(master_log);
+        master_log = NULL;
+    }
+    
+    printf("\n✅ Recursos liberados correctamente\n");
+}
+
+
+void manejar_senal_terminacion(int signal_num) {
+    printf("\n🔴 Señal %d recibida. Finalizando limpiamente...\n", signal_num);
+    
+    // Si usas logging:
+    if (master_log) {
+        log_info(master_log, "Se recibió señal %d. Liberando recursos...", signal_num);
+    }
+    
+    limpiar_todos_recursos();
+    exit(0);
 }

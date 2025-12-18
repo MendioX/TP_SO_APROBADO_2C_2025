@@ -12,7 +12,7 @@ extern char *archivo_config ;
 extern char *archivo_query ;
 extern int prioridad ;
 
-
+extern t_config* query_config;
 extern char* IP_MASTER;
 extern char* PUERTO_MASTER;
 extern char* LOG_LEVEL;
@@ -21,6 +21,7 @@ extern char* LOG_LEVEL;
 void iniciar_config();
 
 void * hilo_query();
-
+void limpiar_todos_recursos(); 
+void manejar_senal_terminacion(int signal_num);
 
 #endif

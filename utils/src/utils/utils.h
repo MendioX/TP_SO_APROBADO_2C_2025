@@ -178,4 +178,6 @@ void inicializar_log(t_log** log_new , char* log_name , char* name_descriptor);
 
 struct MyStructureMessage* crear_mensaje(); 
 
+void destruir_struct(struct MyStructureMessage* msg); 
+
 #endif
