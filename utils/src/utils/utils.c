@@ -2,85 +2,209 @@
 #include "utils.h"
 
 
-struct MyStructureMessage* recibir_struct(int socket_cliente) {
+// struct MyStructureMessage* recibir_struct(int socket_cliente) {
     
-    t_list* valores = recibir_paquete(socket_cliente);
+//     t_list* valores = recibir_paquete(socket_cliente);
 
-    struct MyStructureMessage* my_struct = malloc(sizeof(struct MyStructureMessage));
+//     struct MyStructureMessage* my_struct = malloc(sizeof(struct MyStructureMessage));
 
    
 
-    int* message_len = list_remove(valores, 0);
-    my_struct->message_code = *message_len;
+//     int* message_len = list_remove(valores, 0);
+//     my_struct->message_code = *message_len;
 
-    message_len = list_remove(valores, 0);
-    my_struct->modulo_name = *message_len;
+//     message_len = list_remove(valores, 0);
+//     my_struct->modulo_name = *message_len;
 
-    message_len = list_remove(valores, 0);
-    my_struct->request = *message_len;
+//     message_len = list_remove(valores, 0);
+//     my_struct->request = *message_len;
 
-    message_len = list_remove(valores, 0);
-    my_struct->response = *message_len;
+//     message_len = list_remove(valores, 0);
+//     my_struct->response = *message_len;
 
-	message_len = list_remove(valores, 0);
-    my_struct->query_prioridad = *message_len;
+// 	message_len = list_remove(valores, 0);
+//     my_struct->query_prioridad = *message_len;
 
-	message_len = list_remove(valores, 0);
-    my_struct->query_id = *message_len;
+// 	message_len = list_remove(valores, 0);
+//     my_struct->query_id = *message_len;
     
-    message_len = list_remove(valores, 0);
-    my_struct->worker_id = *message_len;
+//     message_len = list_remove(valores, 0);
+//     my_struct->worker_id = *message_len;
 
-    message_len = list_remove(valores, 0);
-    my_struct->query_pc = *message_len;
+//     message_len = list_remove(valores, 0);
+//     my_struct->query_pc = *message_len;
 
 
     
-    //Extrae `text` de la lista
-    int* text_len = list_remove(valores, 0);
-    my_struct->text = malloc(*text_len);
-    memcpy(my_struct->text, list_remove(valores, 0), *text_len);
+//     //Extrae `text` de la lista
+//     int* text_len = list_remove(valores, 0);
+//     my_struct->text = malloc(*text_len);
+//     memcpy(my_struct->text, list_remove(valores, 0), *text_len);
 
-	//Extrae `query_name` de la lista
-    int* query_name_len = list_remove(valores, 0);
-    my_struct->query_name = malloc(*query_name_len);
-    memcpy(my_struct->query_name, list_remove(valores, 0), *query_name_len);
+// 	//Extrae `query_name` de la lista
+//     int* query_name_len = list_remove(valores, 0);
+//     my_struct->query_name = malloc(*query_name_len);
+//     memcpy(my_struct->query_name, list_remove(valores, 0), *query_name_len);
             
     
-    //AGREGADO EL "comunicacionWorkerStorage"---------------------------------------------------------------------------
+//     //AGREGADO EL "comunicacionWorkerStorage"---------------------------------------------------------------------------
        
-        message_len = list_remove(valores, 0);
-        my_struct->INFOWorkerStorage.instruccion = *message_len;
+//         message_len = list_remove(valores, 0);
+//         my_struct->INFOWorkerStorage.instruccion = *message_len;
 
-        message_len = list_remove(valores, 0);
-        my_struct->INFOWorkerStorage.direccion = *message_len;
+//         message_len = list_remove(valores, 0);
+//         my_struct->INFOWorkerStorage.direccion = *message_len;
 
-        message_len = list_remove(valores, 0);
-        my_struct->INFOWorkerStorage.tamanio = *message_len;
+//         message_len = list_remove(valores, 0);
+//         my_struct->INFOWorkerStorage.tamanio = *message_len;
 
-        //Extrae `tag` de la lista
-        int* tag_len = list_remove(valores, 0);
-        my_struct->INFOWorkerStorage.tag = malloc(*tag_len);
-        memcpy(my_struct->INFOWorkerStorage.tag, list_remove(valores, 0), *tag_len);
+//         //Extrae `tag` de la lista
+//         int* tag_len = list_remove(valores, 0);
+//         my_struct->INFOWorkerStorage.tag = malloc(*tag_len);
+//         memcpy(my_struct->INFOWorkerStorage.tag, list_remove(valores, 0), *tag_len);
 
-        //Extrae `tagdestino` de la lista
-        int* tagdest_len = list_remove(valores, 0);
-        my_struct->INFOWorkerStorage.tagdestino = malloc(*tagdest_len);
-        memcpy(my_struct->INFOWorkerStorage.tagdestino, list_remove(valores, 0), *tagdest_len);
+//         //Extrae `tagdestino` de la lista
+//         int* tagdest_len = list_remove(valores, 0);
+//         my_struct->INFOWorkerStorage.tagdestino = malloc(*tagdest_len);
+//         memcpy(my_struct->INFOWorkerStorage.tagdestino, list_remove(valores, 0), *tagdest_len);
 
-        //Extrae `contenido` de la lista
-        int* cont_len = list_remove(valores, 0);
-        my_struct->INFOWorkerStorage.contenido = malloc(*cont_len);
-        memcpy(my_struct->INFOWorkerStorage.contenido, list_remove(valores, 0), *cont_len);
+//         //Extrae `contenido` de la lista
+//         int* cont_len = list_remove(valores, 0);
+//         my_struct->INFOWorkerStorage.contenido = malloc(*cont_len);
+//         memcpy(my_struct->INFOWorkerStorage.contenido, list_remove(valores, 0), *cont_len);
 
-    //FIN DE "comunicacionWorkerStorage"---------------------------------------------------------------------------------
+//     //FIN DE "comunicacionWorkerStorage"---------------------------------------------------------------------------------
            
-    // Libera los elementos restantes de la lista
-    list_destroy_and_destroy_elements(valores, free);
+//     // Libera los elementos restantes de la lista
+//     list_destroy_and_destroy_elements(valores, free);
+
+//     return my_struct;
+// };
+
+struct MyStructureMessage* recibir_struct(int socket_cliente) {
+
+    t_list* valores = recibir_paquete(socket_cliente);
+    if (!valores) return NULL;
+
+    struct MyStructureMessage* my_struct = malloc(sizeof(struct MyStructureMessage));
+
+    int* aux_int;
+    int* aux_len;
+    void* aux_buf;
+
+    /* ---------------- CAMPOS SIMPLES ---------------- */
+
+    aux_int = list_remove(valores, 0);
+    my_struct->message_code = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->modulo_name = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->request = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->response = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->query_prioridad = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->query_id = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->worker_id = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->query_pc = *aux_int;
+    free(aux_int);
+
+    /* ---------------- TEXT ---------------- */
+
+    aux_len = list_remove(valores, 0);
+    aux_buf = list_remove(valores, 0);
+
+    my_struct->text = malloc(*aux_len + 1);
+    memcpy(my_struct->text, aux_buf, *aux_len);
+    my_struct->text[*aux_len] = '\0';
+
+    free(aux_len);
+    free(aux_buf);
+
+    /* ---------------- QUERY_NAME ---------------- */
+
+    aux_len = list_remove(valores, 0);
+    aux_buf = list_remove(valores, 0);
+
+    my_struct->query_name = malloc(*aux_len + 1);
+    memcpy(my_struct->query_name, aux_buf, *aux_len);
+    my_struct->query_name[*aux_len] = '\0';
+
+    free(aux_len);
+    free(aux_buf);
+
+    /* ---------------- comunicacionWorkerStorage ---------------- */
+
+    aux_int = list_remove(valores, 0);
+    my_struct->INFOWorkerStorage.instruccion = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->INFOWorkerStorage.direccion = *aux_int;
+    free(aux_int);
+
+    aux_int = list_remove(valores, 0);
+    my_struct->INFOWorkerStorage.tamanio = *aux_int;
+    free(aux_int);
+
+    /* tag */
+
+    aux_len = list_remove(valores, 0);
+    aux_buf = list_remove(valores, 0);
+
+    my_struct->INFOWorkerStorage.tag = malloc(*aux_len + 1);
+    memcpy(my_struct->INFOWorkerStorage.tag, aux_buf, *aux_len);
+    my_struct->INFOWorkerStorage.tag[*aux_len] = '\0';
+
+    free(aux_len);
+    free(aux_buf);
+
+    /* tagdestino */
+
+    aux_len = list_remove(valores, 0);
+    aux_buf = list_remove(valores, 0);
+
+    my_struct->INFOWorkerStorage.tagdestino = malloc(*aux_len + 1);
+    memcpy(my_struct->INFOWorkerStorage.tagdestino, aux_buf, *aux_len);
+    my_struct->INFOWorkerStorage.tagdestino[*aux_len] = '\0';
+
+    free(aux_len);
+    free(aux_buf);
+
+    /* contenido (buffer binario, NO string) */
+
+    aux_len = list_remove(valores, 0);
+    aux_buf = list_remove(valores, 0);
+
+    my_struct->INFOWorkerStorage.contenido = malloc(*aux_len);
+    memcpy(my_struct->INFOWorkerStorage.contenido, aux_buf, *aux_len);
+
+    free(aux_len);
+    free(aux_buf);
+
+    /* ---------------- LIMPIEZA FINAL ---------------- */
+
+    list_destroy(valores);
 
     return my_struct;
-};
-
+}
 
 
 
@@ -373,12 +497,14 @@ void* recibir_buffer(int* size, int socket_cliente)
    // Recibe el tamaño primero
     if (recv(socket_cliente, size, sizeof(int), MSG_WAITALL) <= 0) {
         log_error(buffer_log, "Error al recibir tamaño del paquete.");
+        log_destroy(buffer_log);
         return NULL; // Error, no se recibió el tamaño
     }
 
     // Valida el tamaño recibido
     if (*size <= 0) {
         log_error(buffer_log, "Tamaño de paquete inválido.");
+        log_destroy(buffer_log);
         return NULL;
     }
 
@@ -387,9 +513,10 @@ void* recibir_buffer(int* size, int socket_cliente)
     if (recv(socket_cliente, buffer, *size, MSG_WAITALL) <= 0) {
         log_error(buffer_log, "Error al recibir datos del paquete.");
         free(buffer);
+        log_destroy(buffer_log);
         return NULL;
     }
-
+    log_destroy(buffer_log);
 	return buffer;
 }
 
@@ -412,7 +539,8 @@ int identificar_modulo(int argc, char *argv[] , char** param_name, int param_id)
 
     // Liberar memoria si ya estaba asignado
     if (*param_name != NULL) {
-        // free(*param_name);
+         free(*param_name);
+         *param_name = NULL;
     }
 
     // Asignar nuevo ID (duplicando el string para seguridad)
@@ -432,6 +560,8 @@ void inicializar_log(t_log** log_new , char* log_name , char* name_descriptor){
 
 	char* logger_descriptor = string_from_format("LOGGER_%s", name_descriptor);
 	*log_new = log_create( log_name, logger_descriptor, 1, LOG_LEVEL_INFO);
+
+    free(logger_descriptor);
 	if(*log_new == NULL){
 		perror("Error al cargar el log");
 		exit(EXIT_FAILURE);
@@ -454,14 +584,29 @@ struct MyStructureMessage* crear_mensaje() {
     msg->worker_id = -1;
     msg->query_pc = 0;
 
-    msg->text = "";
-    msg->query_name = "";
+    msg->text = strdup("");
+    msg->query_name = strdup("");
 
     msg->INFOWorkerStorage.instruccion = 0;
     msg->INFOWorkerStorage.direccion = 0;
     msg->INFOWorkerStorage.tamanio = 0;
-    msg->INFOWorkerStorage.tag = "";
-    msg->INFOWorkerStorage.tagdestino = "";
-    msg->INFOWorkerStorage.contenido = "";
+    msg->INFOWorkerStorage.tag = strdup("");
+    msg->INFOWorkerStorage.tagdestino = strdup("");
+    msg->INFOWorkerStorage.contenido = strdup("");
     return msg;
+}
+
+
+
+void destruir_struct(struct MyStructureMessage* msg) {
+    if (!msg) return;
+
+    free(msg->text);
+    free(msg->query_name);
+
+    free(msg->INFOWorkerStorage.tag);
+    free(msg->INFOWorkerStorage.tagdestino);
+    free(msg->INFOWorkerStorage.contenido);
+
+    free(msg);
 }
