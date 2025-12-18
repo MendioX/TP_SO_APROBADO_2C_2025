@@ -34,6 +34,8 @@ extern char* LOG_LEVEL;
 
 //Log y sockets para master y storage
 extern t_log* worker_log;
+extern t_config* worker_config;
+extern t_config network_config;
 extern int fd_master, fd_storage;
 
 void iniciar_config();
@@ -97,6 +99,8 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg);
 void ejecutarFLUSH(struct MyStructureMessage* msg);
 void ejecutarDELETE(struct MyStructureMessage* msg);
 void ejecutarEND(void);
-void* queryControl_mock(void* arg);
+
+//Funcion de leak:
+void destruirStruct(struct MyStructureMessage* msg);
 
 #endif

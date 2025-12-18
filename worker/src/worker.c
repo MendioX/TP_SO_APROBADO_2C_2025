@@ -80,25 +80,17 @@ void *worker_main() {
             break;
         case PAQUETE:
             //ini mock
-            struct MyStructureMessage* recibido = recibir_struct(fd_master);
-            struct MyStructureMessage* copia = malloc(sizeof(struct MyStructureMessage));
-            memcpy(copia, recibido, sizeof(struct MyStructureMessage));
-                // pthread_t ejecucion_mock;
-                // pthread_create(&ejecucion_mock, NULL, queryControl_mock, (void*)copia);
-                // pthread_detach(ejecucion_mock);
-                // break;
-            //end mock
+            struct MyStructureMessage* copia = recibir_struct(fd_master);
 
-
-            if (recibido->modulo_name == MASTER)
+            if (copia->modulo_name == MASTER)
             {
-                if(recibido->request == INIT_QUERY){
+                if(copia->request == INIT_QUERY){
                     
                   
                     sem_wait(&semaforoEspera);
                     if(ejecutando == false){
-                        programCounter = recibido->query_pc;
-                        loguearIDQuery = recibido->query_id;
+                        programCounter = copia->query_pc;
+                        loguearIDQuery = copia->query_id;
                         pthread_t hiloEjecucion;
                         
                         ejecutando = true;
@@ -108,10 +100,9 @@ void *worker_main() {
                     
                     }
                 }
-                if(recibido->request == INTERRUPT || recibido->request == INTERRUPT_DISCONNECT_QUERY) interrumpido = true;
+                if(copia->request == INTERRUPT || copia->request == INTERRUPT_DISCONNECT_QUERY) interrumpido = true;
             }
 
-            free(recibido);
         
             
         break;
@@ -123,6 +114,8 @@ void *worker_main() {
         }
     }
 
+    log_destroy(worker_log);
+    sem_destroy(&semaforoEspera);
     finalizarMemoriaInterna();
 }
 
@@ -160,8 +153,13 @@ void flushearPagina(pagina* pagina){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
+        destruirStruct(recibido);
+        return;
     }
+    destruirStruct(recibido);
 
+    free(msg->query_name);
+    free(msg->INFOWorkerStorage.tag);
     free(msg);
 
 }
@@ -192,7 +190,10 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
             ejecutarEND();
+            destruirStruct(recibido);
+            return;
         }
+        destruirStruct(recibido);
     }
     //Creo una tabla de paginas vacía para ese file:tag
     file_en_memoria* archivo = malloc(sizeof(file_en_memoria));
@@ -218,8 +219,10 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
             ejecutarEND();
+            destruirStruct(recibido);
             return;
         }
+        destruirStruct(recibido);
     }
 
     //Le creo la tabla de paginas al FILE:TAG (O si el nuevo tamaño es mas chico que el anterior, le elimino paginas)
@@ -342,10 +345,6 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     int offsetLectura = 0;
     bool primeraIteracion = true;
     int LecturaRestante = msg->INFOWorkerStorage.tamanio;
-
-    //Creo el msj para master
-    struct MyStructureMessage* msg1 = crear_mensaje(); //Para enviarle a master lo leido
-    msg1->request = DATA_READ;
     
     char* MemoriaLeida = malloc(msg->INFOWorkerStorage.tamanio+1);
 
@@ -356,7 +355,10 @@ void ejecutarREAD(struct MyStructureMessage* msg){
         if (!pag){
             printf("Error al cargar página %d", numPagina);
         }
-        if(errorDeQuery == true) return;
+        if(errorDeQuery == true){
+            free(MemoriaLeida);
+            return;
+        }
 
         //Como se leyó, fue usada, cambio el bitUSO
         pag->bitUso = 1;
@@ -397,6 +399,10 @@ void ejecutarREAD(struct MyStructureMessage* msg){
         free(contenidoLeido);
     }
 
+     //Creo el msj para master
+    struct MyStructureMessage* msg1 = crear_mensaje(); //Para enviarle a master lo leido
+    msg1->request = DATA_READ;
+
     MemoriaLeida[msg->INFOWorkerStorage.tamanio] = '\0';
     msg1->text = MemoriaLeida;
     
@@ -407,6 +413,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <READ>", loguearIDQuery);
 
+    free(msg1);
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
@@ -421,8 +428,10 @@ void ejecutarTAG(struct MyStructureMessage* msg){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
+        destruirStruct(recibido);
         return;
     }
+    destruirStruct(recibido);
 
     //===================================================================================================================================
     // Busco en memoria los que son origen -> CREO los destino con create -> trunco los destino con truncate (Mismo tamaño para q tengan = cant paginas (Pero no las lleno con nada))
@@ -467,12 +476,11 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
         archivoAFlushear = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
         if(archivoAFlushear){
             flushearArchivo(archivoAFlushear); //mando todo el archivo, flushear se encarga de leer todas las pags de ese archivo
-
-            log_info(worker_log, "## Query <%d>: - Instrucción realizada: <FLUSH>", loguearIDQuery);
-            if(interrumpido == true || errorDeQuery == true) {
-                ejecutarEND();
+           
+            if(errorDeQuery == true) {
                 return;
             }
+            log_info(worker_log, "## Query <%d>: - Instrucción realizada: <FLUSH>", loguearIDQuery);
         }
     //
 
@@ -485,8 +493,10 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
+        destruirStruct(recibido);
         return;
     }
+    destruirStruct(recibido);
 
     //Como no se haran mas cambios podemos eliminar el file:tag de memoria
 
@@ -520,9 +530,11 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
         if(recibido->response == ERROR){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
+            destruirStruct(recibido);
             ejecutarEND();
             return;
         }
+        destruirStruct(recibido);
     }
     //Ahora eliminamos todas sus pags activas de memoria interna
     //Busco donde esta ese file y tag en memoria (Extraído de ejecutarFlush)
@@ -711,7 +723,9 @@ void* queryControl(void* arg){
     printf("Archivo abierto exitosamente!\n");
     fflush(stdout);
 
-    struct MyStructureMessage* msg = crear_mensaje();
+    free(msj_exec->query_name);
+
+    struct MyStructureMessage* msg = NULL;
 
     while (fgets(buffer, sizeof(buffer), f)) {
         
@@ -729,6 +743,18 @@ void* queryControl(void* arg){
         //RECORDAR: query_name es el nombre FILE, y text lo use para el FILEORIGEN que usa tag, para tag destino cree una nueva llamada tagdestino
 
         if(lineaActual < programCounter){
+            if (msg->INFOWorkerStorage.instruccion != END){
+                free(msg->query_name); //file
+                free(msg->INFOWorkerStorage.tag); //tag
+                //Si libera algo que no se modifico tira error asi que solamente lo libero en estos casos
+                if(msg->INFOWorkerStorage.instruccion == WRITE) free(msg->INFOWorkerStorage.contenido); //contenido
+                if(msg->INFOWorkerStorage.instruccion == TAG){
+                    free(msg->text); //filedestino
+                    free(msg->INFOWorkerStorage.tagdestino); //tagdestino
+                }
+            }
+            free(msg);
+            lineaActual++;
             continue;
         }
 

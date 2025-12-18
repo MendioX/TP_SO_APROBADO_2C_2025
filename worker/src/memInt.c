@@ -1,11 +1,10 @@
 #include "worker.h"
-sem_t semaforo_memoria;
 
 //Defini unos structs en el worker.h para la memoria
 //Capaz conviene o armar una lista con cada file:tag para saber cantidad de paginas o directamente agregarlo al struct
 
 void inicializarMemoriaInterna (){
-        // sem_init(&semaforo_memoria, 0, 1);
+    
     // MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl
     MEMORIA->Memoria = malloc(TAM_MEMORIA); //Se libera cuando termina QueryControl
 
@@ -49,7 +48,6 @@ void finalizarMemoriaInterna() {
     free(MEMORIA->listaPaginasPresentes);
     free(MEMORIA->Memoria);
     free(MEMORIA);
-    // sem_destroy(&semaforo_memoria);
 }
 
 //-------------------------------------------------------------FUNCIONES DE PAGINACIÓN----------------------------------------------------------------------------
@@ -314,8 +312,8 @@ void* pageFault (char* file, char* tag, int numeropagina){
     msg->request = PAGE_FAULT;
     msg->INFOWorkerStorage.instruccion = READ; 
     msg->query_id = loguearIDQuery;
-    msg->query_name = file;
-    msg->INFOWorkerStorage.tag = tag;
+    msg->query_name = string_duplicate(file);
+    msg->INFOWorkerStorage.tag = string_duplicate(tag);
     msg->INFOWorkerStorage.direccion = numeropagina;
 
     enviar_struct(msg, fd_storage);
@@ -337,14 +335,10 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //busco el filetag en memoria para asignarle marco a la pagina
     file_en_memoria* archivo = NULL;
     pagina* pag = NULL;
-
-    msg->query_name = file;
-    msg->INFOWorkerStorage.tag = tag;
     msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
     archivo = buscarFileTagEnMemoria(file, tag);
     msg->INFOWorkerStorage.instruccion = FLUSH; //Cualquier cosa menos CREATE y TRUNCATE
-    msg->query_name = file;
-    msg->INFOWorkerStorage.tag = tag;
+    
     msg->INFOWorkerStorage.tamanio = recibido->INFOWorkerStorage.tamanio * MEMORIA->tamanioPagina;
         if(!archivo){ //Si no hay archivo es porque no lo tengo en memoria y esta en storage, sino habria mandado ERROR
             ejecutarCREATE(msg);
@@ -358,8 +352,8 @@ void* pageFault (char* file, char* tag, int numeropagina){
     pag->marco=marcolibre;
     if(pag->file != NULL) free(pag->file);
     if(pag->tag != NULL) free (pag->tag);
-    pag->file = strdup(file);
-    pag->tag = strdup(tag);
+    pag->file = string_duplicate(file);
+    pag->tag = string_duplicate(tag);
     list_add(MEMORIA->listaPaginasPresentes, pag);
 
     log_info(worker_log, "Query <%d>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearIDQuery, file, tag, numeropagina, marcolibre);
@@ -371,14 +365,25 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //Una vez meti en el marco la pagina q me paso storage vuelvo a ocupar en el bitmap
     MEMORIA->bitmap[marcolibre] = 1;
 
+    free(msg->query_name);
+    free(msg->INFOWorkerStorage.tag);
     free(msg);
-    free(recibido);
-    
-    // sem_post(&semaforo_memoria);
+    destruirStruct(recibido);
 
     return NULL;
 }
 
+
+//Funcion para minimizar leaks dentro de lo q cabe
+void destruirStruct(struct MyStructureMessage* msg) {
+    if (!msg) return;
+    if (msg->text) free(msg->text);
+    if (msg->query_name) free(msg->query_name);
+    if (msg->INFOWorkerStorage.tag) free(msg->INFOWorkerStorage.tag);
+    if (msg->INFOWorkerStorage.tagdestino) free(msg->INFOWorkerStorage.tagdestino);
+    if (msg->INFOWorkerStorage.contenido) free(msg->INFOWorkerStorage.contenido);
+    free(msg);
+}
 
 
 
