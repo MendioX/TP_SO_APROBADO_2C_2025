@@ -454,3 +454,48 @@ void destroy_filetag_mutex_dict(void) {
 
     pthread_mutex_destroy(&mutex_dict_lock);
 }
+
+
+
+
+void limpiar_todos_recursos() {
+
+    // 2. Destruir configuraciones
+    if (storage_config) {
+        config_destroy(storage_config);
+        storage_config = NULL;
+    }
+    if (network_config) {
+        config_destroy(network_config);
+        network_config = NULL;
+    }
+
+    
+    // 5. Destruir semáforos y mutex
+ 
+    pthread_mutex_destroy(&mutex_bitmap);
+    pthread_mutex_destroy(&mutex_tabla_hash);
+
+    destroy_filetag_mutex_dict();
+    
+    // 6. Liberar logger si existe
+    if (storage_log) {
+        log_destroy(storage_log);
+        storage_log = NULL;
+    }
+    
+    printf("\n✅ Recursos liberados correctamente\n");
+}
+
+
+void manejar_senal_terminacion(int signal_num) {
+    printf("\n🔴 Señal %d recibida. Finalizando limpiamente...\n", signal_num);
+    
+    // Si usas logging:
+    if (storage_log) {
+        log_info(storage_log, "Se recibió señal %d. Liberando recursos...", signal_num);
+    }
+    
+    limpiar_todos_recursos();
+    exit(0);
+}
