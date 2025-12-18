@@ -282,7 +282,7 @@ static filetag_mutex_t* _get_or_create_mutex_entry(const char* file, const char*
 
     // insertar en dictionary: la key la dejamos (no la liberamos), dictionary no copia la string
     dictionary_put(mutex_dict, key, entry);
-
+    free(key);
     pthread_mutex_unlock(&mutex_dict_lock);
     log_info(storage_log, "get_or_create_mutex: creado mutex para %s", key);
     return entry;
@@ -428,6 +428,29 @@ int tamanio_tag(char* file, char* tag)
     // Limpieza
     config_destroy(cfg);
     free(path_meta);
-
+    string_array_destroy(bloques);
     return cantidad;
+}
+
+
+
+void destroy_filetag_mutex(void* value) {
+    filetag_mutex_t* entry = (filetag_mutex_t*) value;
+    pthread_mutex_destroy(&entry->mutex);
+    free(entry);
+}
+
+
+
+void destroy_filetag_mutex_dict(void) {
+    pthread_mutex_lock(&mutex_dict_lock);
+
+    dictionary_destroy_and_destroy_elements(
+        mutex_dict,
+        destroy_filetag_mutex
+    );
+
+    pthread_mutex_unlock(&mutex_dict_lock);
+
+    pthread_mutex_destroy(&mutex_dict_lock);
 }

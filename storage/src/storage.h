@@ -48,6 +48,8 @@ extern pthread_mutex_t mutex_bitmap;
 
 extern pthread_mutex_t mutex_tabla_hash;
 
+extern t_config *storage_config ;
+ extern t_config *network_config ;
 
 void crear_punto_de_montaje();
 
@@ -161,4 +163,8 @@ char* generar_path_logical(char* nombre_file, char* tag) ;
 
  int tamanio_tag(char* file, char* tag);
 
+ void manejar_senal_terminacion(int signal_num) ;
+ void limpiar_todos_recursos();
+ void destroy_filetag_mutex_dict(void);
+ void destroy_filetag_mutex(void* value);
 #endif
