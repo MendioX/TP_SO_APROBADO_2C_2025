@@ -789,7 +789,7 @@ void create(char *file, char *tag)
 void iniciar_config()
 {
 
-     signal(SIGINT, manejar_senal_terminacion);   // Ctrl+C
+    signal(SIGINT, manejar_senal_terminacion);   // Ctrl+C
     signal(SIGTERM, manejar_senal_terminacion);  // kill command
     signal(SIGSEGV, manejar_senal_terminacion);  // Segmentation fault
 

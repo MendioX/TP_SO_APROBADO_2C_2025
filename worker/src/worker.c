@@ -22,14 +22,26 @@ int pagVictima = -1;
 bool errorDeQuery = false;
 sem_t semaforoEspera;
 
+t_config* worker_config;
+t_config* network_config;
+
 
 void* queryControl(void* arg);
 
 void iniciar_config()
 {
+    signal(SIGINT, manejar_senal_terminacion);   // Ctrl+C
+    signal(SIGTERM, manejar_senal_terminacion);  // kill command
+    signal(SIGSEGV, manejar_senal_terminacion);  // Segmentation fault
 
-    t_config *worker_config = config_create(string_from_format("configs/%s.cfg", modulo_config));
-    t_config *network_config = config_create("configs/network.cfg");
+    char* config = string_from_format("configs/%s.cfg", modulo_config);
+    char* network= strdup("configs/network.cfg");
+
+    worker_config = config_create(config);
+    network_config = config_create(network);
+
+    free(config);
+    free(network);
 
    // t_config *worker_config = config_create("/home/utnso/tp-2025-2c-KernelPanic/worker/configs/worker1.cfg");
 
@@ -127,7 +139,9 @@ void flushearPagina(pagina* pagina){
     msg->message_code = COD_2;
     msg->query_id = loguearIDQuery;
     msg->INFOWorkerStorage.instruccion = WRITE; //Con esto storage sabe que tiene que flushear el contenido y tamaño X de este file:tag
+    free(msg->query_name);
     msg->query_name = string_duplicate(pagina->file);
+    free(msg->INFOWorkerStorage.tag);
     msg->INFOWorkerStorage.tag = string_duplicate(pagina->tag);
     msg->INFOWorkerStorage.tamanio = MEMORIA->tamanioPagina;
     msg->INFOWorkerStorage.direccion = pagina->numPagina;
@@ -142,7 +156,7 @@ void flushearPagina(pagina* pagina){
        
         msg->INFOWorkerStorage.contenido[MEMORIA->tamanioPagina] = '\0';
 
-            // msg->INFOWorkerStorage.contenido = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
+        // msg->INFOWorkerStorage.contenido = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
 
     enviar_struct(msg, fd_storage); //Lo mandamos
     pagina->modificada = false; //ya lo flusheamos, cambiamos el bit de modificado
@@ -156,12 +170,9 @@ void flushearPagina(pagina* pagina){
         destruir_struct(recibido);
         return;
     }
+
     destruir_struct(recibido);
-
-    free(msg->query_name);
-    free(msg->INFOWorkerStorage.tag);
-    free(msg);
-
+    destruir_struct(msg);
 }
 
 void flushearArchivo(file_en_memoria* archivo){
@@ -596,6 +607,7 @@ void ejecutarEND(){
         desalojado = true;
         msg->request = END_QUERY;
         enviar_struct(msg, fd_master);
+        destruir_struct(msg);
         return;
     }
 
@@ -625,7 +637,7 @@ void ejecutarEND(){
     }
     
     enviar_struct(msg, fd_master);
-    free (msg);
+    destruir_struct(msg);
     if(interrumpido == false) log_info(worker_log, "## Query <%d>: - Instrucción realizada: <END>", loguearIDQuery);
 }
 
@@ -664,7 +676,9 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
 
     // Hago otro array con stringsplit para separar file de tag
     char** filetag = string_split(tokens[1], ":");
+    free(msg->query_name);
     msg->query_name = string_duplicate(filetag[0]); //Duplico por las dudas, para no mezclar los punteros del struct con las commons q capaz trae problemas cuando libero el array
+    free(msg->INFOWorkerStorage.tag);
     msg->INFOWorkerStorage.tag = string_duplicate(filetag[1]);
     string_array_destroy(filetag);
     
@@ -674,6 +688,7 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
 
     if (msg->INFOWorkerStorage.instruccion == WRITE && tokens[2] && tokens[3]){
         msg->INFOWorkerStorage.direccion = atoi(tokens[2]);
+        free(msg->INFOWorkerStorage.contenido);
         msg->INFOWorkerStorage.contenido = string_duplicate(tokens[3]);
     }
 
@@ -684,7 +699,9 @@ struct MyStructureMessage* leerInstruccion(char* buffer){ //En realidad lee todo
 
     if (msg->INFOWorkerStorage.instruccion == TAG && tokens[2]) {
         char** filetag_dest = string_split(tokens[2], ":");
+        free(msg->text);
         msg->text = string_duplicate(filetag_dest[0]);
+        free(msg->INFOWorkerStorage.tagdestino);
         msg->INFOWorkerStorage.tagdestino  = string_duplicate(filetag_dest[1]);
         string_array_destroy(filetag_dest);
     }
@@ -771,16 +788,6 @@ void* queryControl(void* arg){
             lineaActual++;
             continue;
         }
-
-        
-        /*/ existe la tabla sobre la que queremos trabajar?
-        // si-> oramos normal
-        //no ->pedir tamaño de tabla a storage y operamos
-        if(msg->INFOWorkerStorage.instruccion != CREATE && msg->INFOWorkerStorage.instruccion != END && msg->INFOWorkerStorage.instruccion != COMMIT){
-            int pag_aux = msg->INFOWorkerStorage.direccion / MEMORIA->tamanioPagina;
-            obtenerPagina(msg->query_name ,msg->INFOWorkerStorage.tag, pag_aux);
-        } //NOTA: Excluí COMMIT porque FLUSHEA solo si ya tengo el archivo en memoria, si no lo tengo no tengo que actualizar tabla de paginas ni nada (porque no voy a tener nada en memoria q flushear)
-        */
         
         switch (msg->INFOWorkerStorage.instruccion) {
             case CREATE:  {ejecutarCREATE(msg);   break;}
@@ -795,18 +802,7 @@ void* queryControl(void* arg){
             default:      {break;}
         }
 
-        //Libero todo lo que tuve que duplicar en la funcion leer (son todos tipo char* (file, tag, contenido, filedestino, tagdestino) )
-        if (msg->INFOWorkerStorage.instruccion != END){
-            free(msg->query_name); //file
-            free(msg->INFOWorkerStorage.tag); //tag
-            //Si libera algo que no se modifico tira error asi que solamente lo libero en estos casos
-            if(msg->INFOWorkerStorage.instruccion == WRITE) free(msg->INFOWorkerStorage.contenido); //contenido
-            if(msg->INFOWorkerStorage.instruccion == TAG){
-                free(msg->text); //filedestino
-                free(msg->INFOWorkerStorage.tagdestino); //tagdestino
-            }
-        }
-        free(msg);
+        destruir_struct(msg);
         lineaActual++;
     }
 

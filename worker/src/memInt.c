@@ -342,10 +342,51 @@ void* pageFault (char* file, char* tag, int numeropagina){
     //Una vez meti en el marco la pagina q me paso storage vuelvo a ocupar en el bitmap
     MEMORIA->bitmap[marcolibre] = 1;
 
-    free(msg->query_name);
-    free(msg->INFOWorkerStorage.tag);
-    free(msg);
+
+    destruir_struct(msg);
     destruir_struct(recibido);
 
     return NULL;
 }
+
+void limpiar_todos_recursos() {
+
+    // 2. Destruir configuraciones
+    if (worker_config) {
+        config_destroy(worker_config);
+        worker_config = NULL;
+    }
+    if (network_config) {
+        config_destroy(network_config);
+        network_config = NULL;
+    }
+
+    
+
+    finalizarMemoriaInterna();
+
+    // 6. Liberar logger si existe
+    if (worker_log) {
+        log_destroy(worker_log);
+        worker_log = NULL;
+    }
+    
+    printf("\n Recursos liberados correctamente\n");
+   
+}
+
+
+void manejar_senal_terminacion(int signal_num) {
+    printf("\n Señal %d recibida. Finalizando limpiamente...\n", signal_num);
+    
+    // Si usas logging:
+    if (worker_log) {
+        log_info(worker_log, "Se recibió señal %d. Liberando recursos...", signal_num);
+    }
+    
+    limpiar_todos_recursos();
+    exit(0);
+}
+
+
+
