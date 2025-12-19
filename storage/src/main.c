@@ -1209,7 +1209,7 @@ bool enviar_bloque_logico_worker(char *nombre_file, char *tag, int bloque_logico
                             enviar_struct(msg_response, fd_worker);
                             destruir_struct(msg_response);
 
-    free(buffer);
+
     return true;
 }
 

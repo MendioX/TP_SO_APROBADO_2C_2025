@@ -153,10 +153,10 @@ void flushearPagina(pagina* pagina){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
-        destruirStruct(recibido);
+        destruir_struct(recibido);
         return;
     }
-    destruirStruct(recibido);
+    destruir_struct(recibido);
 
     free(msg->query_name);
     free(msg->INFOWorkerStorage.tag);
@@ -191,10 +191,10 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
             ejecutarEND();
-            destruirStruct(recibido);
+            destruir_struct(recibido);
             return;
         }
-        destruirStruct(recibido);
+        destruir_struct(recibido);
     }
     //Creo una tabla de paginas vacía para ese file:tag
     file_en_memoria* archivo = malloc(sizeof(file_en_memoria));
@@ -220,10 +220,10 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
             ejecutarEND();
-            destruirStruct(recibido);
+            destruir_struct(recibido);
             return;
         }
-        destruirStruct(recibido);
+        destruir_struct(recibido);
     }
 
     //Le creo la tabla de paginas al FILE:TAG (O si el nuevo tamaño es mas chico que el anterior, le elimino paginas)
@@ -440,10 +440,10 @@ void ejecutarTAG(struct MyStructureMessage* msg){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
-        destruirStruct(recibido);
+        destruir_struct(recibido);
         return;
     }
-    destruirStruct(recibido);
+    destruir_struct(recibido);
 
     //===================================================================================================================================
     // Busco en memoria los que son origen -> CREO los destino con create -> trunco los destino con truncate (Mismo tamaño para q tengan = cant paginas (Pero no las lleno con nada))
@@ -505,10 +505,10 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
         ejecutarEND();
-        destruirStruct(recibido);
+        destruir_struct(recibido);
         return;
     }
-    destruirStruct(recibido);
+    destruir_struct(recibido);
 
     //Como no se haran mas cambios podemos eliminar el file:tag de memoria
 
@@ -543,11 +543,11 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
         if(recibido->response == ERROR){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
-            destruirStruct(recibido);
+            destruir_struct(recibido);
             ejecutarEND();
             return;
         }
-        destruirStruct(recibido);
+        destruir_struct(recibido);
     }
     //Ahora eliminamos todas sus pags activas de memoria interna
     //Busco donde esta ese file y tag en memoria (Extraído de ejecutarFlush)

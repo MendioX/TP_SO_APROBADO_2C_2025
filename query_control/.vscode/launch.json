@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": ["query","ESCRITURA_ARCHIVO_COMMITED", "20"],
+      "args": ["query","FIFO_1", "20"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],

@@ -345,25 +345,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     free(msg->query_name);
     free(msg->INFOWorkerStorage.tag);
     free(msg);
-    destruirStruct(recibido);
+    destruir_struct(recibido);
 
     return NULL;
 }
-
-
-//Funcion para minimizar leaks dentro de lo q cabe
-void destruirStruct(struct MyStructureMessage* msg) {
-    if (!msg) return;
-    if (msg->text) free(msg->text);
-    if (msg->query_name) free(msg->query_name);
-    if (msg->INFOWorkerStorage.tag) free(msg->INFOWorkerStorage.tag);
-    if (msg->INFOWorkerStorage.tagdestino) free(msg->INFOWorkerStorage.tagdestino);
-    if (msg->INFOWorkerStorage.contenido) free(msg->INFOWorkerStorage.contenido);
-    free(msg);
-}
-
-
-
-
-
-
