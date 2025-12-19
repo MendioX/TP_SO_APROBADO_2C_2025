@@ -23,6 +23,7 @@ int main(int argc, char* argv[]) {
     identificar_modulo(argc, argv, &aux_id_worker,2);
 
     id_worker = atoi(aux_id_worker);
+    free(aux_id_worker);
 
     char nombre_log[64];
     char nombre_modulo[64];
@@ -47,7 +48,8 @@ int main(int argc, char* argv[]) {
     msg->modulo_name = WORKER;
     msg->request = HANDSHAKE;
     msg->response = OK;
-    msg->text = "SOY UN WORKER";
+    free(msg->text);
+    msg->text = string_duplicate("SOY UN WORKER");
     msg->worker_id = id_worker;
 
     // request
@@ -58,17 +60,19 @@ int main(int argc, char* argv[]) {
 
     //MEMORIA->tamanioPagina = 16;
     int cod_op = recibir_operacion(fd_storage);
-    if (cod_op == PAQUETE)
-         {
+    if (cod_op == PAQUETE){
         struct MyStructureMessage* recibido =  recibir_struct(fd_storage);
         MEMORIA->tamanioPagina = recibido->INFOWorkerStorage.tamanio;
 
         log_info(worker_log, "TAMANIO PAG RECIBIDO EN HANDSHAKE = %d", recibido->INFOWorkerStorage.tamanio );
-         }
+        destruir_struct(recibido);
+    }
 
     pthread_t t_worker;
     
     inicializarMemoriaInterna();
+    destruir_struct(msg);
+
     pthread_create(&t_worker, NULL, worker_main, NULL);
 
     pthread_detach(t_worker);	

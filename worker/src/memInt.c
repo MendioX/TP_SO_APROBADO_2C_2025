@@ -137,6 +137,7 @@ int buscar01(){
 }
 
 
+
 int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO es extern. Si retorna -1 algo esta mal
 
     int marcoLiberado = -1; //Es el que se va a retornar despues de que se aplica el algoritmo. Retorna -1 => mal
@@ -278,7 +279,9 @@ void* pageFault (char* file, char* tag, int numeropagina){
     msg->request = PAGE_FAULT;
     msg->INFOWorkerStorage.instruccion = READ; 
     msg->query_id = loguearIDQuery;
+    free(msg->query_name);
     msg->query_name = string_duplicate(file);
+    free(msg->INFOWorkerStorage.tag);
     msg->INFOWorkerStorage.tag = string_duplicate(tag);
     msg->INFOWorkerStorage.direccion = numeropagina;
 
@@ -351,26 +354,24 @@ void* pageFault (char* file, char* tag, int numeropagina){
 
 void limpiar_todos_recursos() {
 
-    // 2. Destruir configuraciones
-    if (worker_config) {
+    if (worker_config){
         config_destroy(worker_config);
         worker_config = NULL;
     }
-    if (network_config) {
+
+    if (network_config){
         config_destroy(network_config);
         network_config = NULL;
-    }
+    } 
 
-    
-
-    finalizarMemoriaInterna();
-
-    // 6. Liberar logger si existe
     if (worker_log) {
         log_destroy(worker_log);
         worker_log = NULL;
     }
     
+    sem_destroy(&semaforoEspera);
+    finalizarMemoriaInterna();
+
     printf("\n Recursos liberados correctamente\n");
    
 }

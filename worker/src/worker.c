@@ -68,8 +68,6 @@ void iniciar_config()
     PATH_SCRIPTS = config_get_string_value(worker_config, "PATH_SCRIPTS");
     LOG_LEVEL = config_get_string_value(worker_config, "LOG_LEVEL");
 
-        // config_destroy(worker_config);
-        // config_destroy(network_config);
 }
 
 void *worker_main() {
@@ -115,7 +113,7 @@ void *worker_main() {
                 if(copia->request == INTERRUPT || copia->request == INTERRUPT_DISCONNECT_QUERY) interrumpido = true;
             }
 
-        
+            
             
         break;
 
@@ -126,9 +124,6 @@ void *worker_main() {
         }
     }
 
-    log_destroy(worker_log);
-    sem_destroy(&semaforoEspera);
-    finalizarMemoriaInterna();
 }
 
 void flushearPagina(pagina* pagina){
@@ -147,7 +142,7 @@ void flushearPagina(pagina* pagina){
     msg->INFOWorkerStorage.direccion = pagina->numPagina;
     //Tengo que hacer aritmetica de punteros, a la pagina le saco el marco, lo multiplico por tam pagina. Esa es la base
     //Todo el recorrido va a ser tamaño de pagina, que esta guardado en msg->info->tamanio
-
+    free(msg->INFOWorkerStorage.contenido);
     char* origen = MEMORIA->Memoria + (pagina->marco * MEMORIA->tamanioPagina);
 
         msg->INFOWorkerStorage.contenido = malloc(MEMORIA->tamanioPagina +1);  // +1 para '\0'
@@ -427,6 +422,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     msg1->request = DATA_READ;
 
     MemoriaLeida[msg->INFOWorkerStorage.tamanio] = '\0';
+    free(msg1->text);
     msg1->text = MemoriaLeida;
     
     //Enviar los datos al Master
@@ -436,6 +432,10 @@ void ejecutarREAD(struct MyStructureMessage* msg){
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <READ>", loguearIDQuery);
 
+    free(msg1->query_name);
+    free(msg1->INFOWorkerStorage.tag);
+    free(msg1->INFOWorkerStorage.tagdestino);
+    free(msg1->INFOWorkerStorage.contenido);
     free(msg1);
     if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
@@ -754,7 +754,7 @@ void* queryControl(void* arg){
     printf("Archivo abierto exitosamente!\n");
     fflush(stdout);
 
-    free(msj_exec->query_name);
+    destruir_struct(msj_exec);
 
     struct MyStructureMessage* msg = NULL;
 
@@ -816,7 +816,6 @@ void* queryControl(void* arg){
     fclose(f);
     free(nuevoPath);
     free(pcString);
-    free(msj_exec);
     return NULL;
 }
 

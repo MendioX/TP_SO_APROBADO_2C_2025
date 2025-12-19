@@ -37,6 +37,7 @@ extern t_log* worker_log;
 extern t_config* worker_config;
 extern t_config* network_config;
 extern int fd_master, fd_storage;
+extern sem_t semaforoEspera;
 
 void iniciar_config();
 
