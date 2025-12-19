@@ -214,14 +214,17 @@ void * hilo_planificacion (){
 			planificar_fifo();
 		} else if ( strcmp(ALGORITMO_PLANIFICACION, "PRIORIDADES") == 0){
 
-			log_info(master_log, "INICIANDO PRIORIDADES CON AGING");
+			
 			//EJECUTAMOS EL OTRO ALGORITMO
 
-			
+            if(TIEMPO_AGING != 0){
+            log_info(master_log, "INICIANDO PRIORIDADES CON AGING");
 			pthread_t thread_aging;
 			pthread_create(&thread_aging, NULL, hilo_aging, NULL);
 			pthread_detach(thread_aging); 
-
+            } else{
+                 log_info(master_log, "INICIANDO PRIORIDADES SIN AGING");
+            }
 			planificar_prioridades();
 		} else {
 
@@ -385,7 +388,7 @@ void planificar_prioridades() {
             }
         }
     pthread_mutex_unlock(&mutex_plani_desalojo);
-     log_status_queues();
+    //  log_status_queues();
     }
 }
 
@@ -566,7 +569,7 @@ void update_master_structs(int query_id, int fd_worker){
 }
  */
 
-void* hilo_aging() {
+void* hilo_aging() {  
     while (1) {
         usleep(TIEMPO_AGING * 1000); // o usleep(TIEMPO_AGING * 1000) si es en ms
         aumentar_prioridades();

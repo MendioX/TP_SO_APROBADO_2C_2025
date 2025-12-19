@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": ["test_plani/master_prio"],
+      "args": ["test_gral/master_prio"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],
