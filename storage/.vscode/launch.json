@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": ["test_plani/storage"],
+      "args": ["test_plani/storage_false"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],
