@@ -79,6 +79,7 @@ void *worker_main() {
             printf("Mensaje");
             break;
         case PAQUETE:
+
             //ini mock
             struct MyStructureMessage* copia = recibir_struct(fd_master);
 
@@ -100,7 +101,10 @@ void *worker_main() {
                     
                     }
                 }
-                if(copia->request == INTERRUPT || copia->request == INTERRUPT_DISCONNECT_QUERY) interrumpido = true;
+                if(copia->request == INTERRUPT || copia->request == INTERRUPT_DISCONNECT_QUERY){
+                interrumpido = true;
+                log_info(worker_log, "SE PONE EN TRUE EL BIT DE INTERRUMPIDO!!!!!!!!!!!!------------------------------------------------");
+                }
             }
 
         
@@ -205,7 +209,6 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
     list_add(MEMORIA->filesActivos, archivo);
 
     if(msg->INFOWorkerStorage.instruccion == CREATE) log_info(worker_log, "## Query <%d>: - Instrucción realizada: <CREATE>", loguearIDQuery);
-    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarTRUNCATE(struct MyStructureMessage* msg){
@@ -267,7 +270,6 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
     if(msg->INFOWorkerStorage.instruccion == TRUNCATE) log_info(worker_log, "## Query <%d>: - Instrucción realizada: <TRUNCATE>", loguearIDQuery);
 
     
-    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarWRITE(struct MyStructureMessage* msg){
@@ -336,7 +338,6 @@ void ejecutarWRITE(struct MyStructureMessage* msg){
     imprimirMemoriaEnPantalla();
     imprimirBitmapYListaPresentes();
     
-    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarREAD(struct MyStructureMessage* msg){
@@ -426,7 +427,7 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <READ>", loguearIDQuery);
 
     free(msg1);
-    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
+    
 }
 
 void ejecutarTAG(struct MyStructureMessage* msg){
@@ -475,8 +476,6 @@ void ejecutarTAG(struct MyStructureMessage* msg){
 
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <TAG>", loguearIDQuery);
-
-    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarCOMMIT(struct MyStructureMessage* msg){
@@ -513,7 +512,6 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
     //Como no se haran mas cambios podemos eliminar el file:tag de memoria
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <COMMIT>", loguearIDQuery);
-    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarFLUSH(struct MyStructureMessage* msg){
@@ -527,7 +525,6 @@ void ejecutarFLUSH(struct MyStructureMessage* msg){
     if(errorDeQuery) return;
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <FLUSH>", loguearIDQuery);
-    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarDELETE(struct MyStructureMessage* msg){
@@ -583,8 +580,6 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
     }
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <DELETE>", loguearIDQuery);
-
-    if(interrumpido == true || errorDeQuery == true) ejecutarEND();
 }
 
 void ejecutarEND(){
@@ -743,14 +738,15 @@ void* queryControl(void* arg){
 
     while (fgets(buffer, sizeof(buffer), f)) {
         
-         if(desalojado == true){
-            desalojado = false;
-            errorDeQuery = false;
-            ejecutando = false;
-            sem_post(&semaforoEspera);
+        if(desalojado == true){
+        desalojado = false;
+        errorDeQuery = false;
+        ejecutando = false;
+        sem_post(&semaforoEspera);
+        interrumpido = false;
 
-            return NULL;
-         } 
+        return NULL;
+        } 
         
         msg = leerInstruccion(buffer); //devuelve msg para guardar la info que lee la funcion en algun lado y poder meterle todo al switch directo. Además como es posible que le mandemos esa info a storage puede servir
         //Ya esta toda la información necesaria guardada en la estructura msg.
@@ -808,15 +804,19 @@ void* queryControl(void* arg){
         }
         free(msg);
         lineaActual++;
+
+         if(interrumpido == true || errorDeQuery == true) ejecutarEND();
     }
 
     if(desalojado == true){
-        desalojado = false;
-        errorDeQuery = false;
-        ejecutando = false;
-        sem_post(&semaforoEspera);
-    }
-    
+    desalojado = false;
+    errorDeQuery = false;
+    ejecutando = false;
+    sem_post(&semaforoEspera);
+    interrumpido = false;
+    return NULL;
+    } 
+
     fclose(f);
     free(nuevoPath);
     free(pcString);
