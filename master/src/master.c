@@ -27,6 +27,7 @@ pthread_mutex_t mutex_exec;
 pthread_mutex_t mutex_exit;
 pthread_mutex_t mutex_conexiones;
 pthread_mutex_t mutex_plani_desalojo;
+pthread_mutex_t mutex_interrupt;
 
 // Agrega después de tus variables globales:
 t_config* master_config_global = NULL;
@@ -213,14 +214,17 @@ void * hilo_planificacion (){
 			planificar_fifo();
 		} else if ( strcmp(ALGORITMO_PLANIFICACION, "PRIORIDADES") == 0){
 
-			log_info(master_log, "INICIANDO PRIORIDADES CON AGING");
+			
 			//EJECUTAMOS EL OTRO ALGORITMO
 
-			
+            if(TIEMPO_AGING != 0){
+            log_info(master_log, "INICIANDO PRIORIDADES CON AGING");
 			pthread_t thread_aging;
 			pthread_create(&thread_aging, NULL, hilo_aging, NULL);
 			pthread_detach(thread_aging); 
-
+            } else{
+                 log_info(master_log, "INICIANDO PRIORIDADES SIN AGING");
+            }
 			planificar_prioridades();
 		} else {
 
@@ -296,11 +300,11 @@ void planificar_prioridades() {
 			// log_status_queues();
 
         } else {
-            // ❌ No hay workers libres → evaluar desalojo
+            
             pthread_mutex_lock(&mutex_exec);
             query* q_exec_menor = obtener_query_menor_prioridad(q_exec);
             pthread_mutex_unlock(&mutex_exec);
-
+            log_info(master_log,"No hay workers libres → evaluar desalojo");
             if (q_exec_menor != NULL && q_exec_menor->prioridad > q_ready_elem->prioridad) {
                 // 🔁 Desalojo: mover q_exec_menor a READY, ejecutar q_ready_elem
                 log_info(master_log, "Desalojando query %d (prioridad %d) por query %d (prioridad %d)",
@@ -314,28 +318,66 @@ void planificar_prioridades() {
                 worker* worker_desalojo = find_worker_by_query(q_exec_menor->id);
                 worker_desalojo->desalojar = true;
                 pthread_mutex_unlock(&mutex_workers);
+
                 desalojar_worker(worker_desalojo->fd); //mandamos el interrupt al worker
 
                 sem_wait(&sem_worker_libre_desalojado);
                  q_ready_elem->estado = STATE_EXEC;
-                 mover_query_a_exec(q_ready_elem);
-
-                if (worker_desalojo->libre == true)
-                {
+                 mover_query_a_exec(q_ready_elem); // enviamos la de ready a EXEC
+                
+                  pthread_mutex_lock(&mutex_workers);
+                 
+                  if (worker_desalojo->libre == true)
+                     {
                     // log_status_queues();
                     worker_desalojo->desalojar = false;
                     worker_desalojo->libre = false;
                     worker_desalojo->query_asignada = q_ready_elem->id;
                      enviar_query_a_worker(worker_desalojo, q_ready_elem); 
-                }else{
+                     }else{
 
                     log_info(master_log,"SE INTENTO EJECUTAR enviar_query_a_worker y el WORKER NO ESTABA LIBRE");
+                           }
+                pthread_mutex_unlock(&mutex_workers);
+
+            query* q_mover = NULL;
+
+            /* === Sacar la query de EXEC === */
+            pthread_mutex_lock(&mutex_exec);
+
+            int size = queue_size(q_exec);
+            for (int i = 0; i < size; i++) {
+                query* q = queue_pop(q_exec);
+
+                if (q->id == q_exec_menor->id) {
+                    q_mover = q;   // la retenemos
+                } else {
+                    queue_push(q_exec, q);
                 }
-                
-             
-                
-                
-                        
+            }
+
+            pthread_mutex_unlock(&mutex_exec);
+
+            if (!q_mover) {
+                log_warning(master_log,
+                    "Planificador: no se encontró Query ID=%d en EXEC para mover a READY",
+                    q_exec_menor->id);
+                return;
+            }
+
+            /* === Actualizar estado === */
+            q_mover->estado = STATE_READY;
+
+            /* === Mover a READY === */
+            pthread_mutex_lock(&mutex_ready);
+            queue_push(q_ready, q_mover);
+            pthread_mutex_unlock(&mutex_ready);
+
+            log_info(master_log,
+                "Planificador: Query <%d> movida de EXEC a READY (prioridad=%d, PC=%d)",
+                q_mover->id, q_mover->prioridad, q_mover->pc);
+
+                       
 
             } else {
                 // 🚫 No tiene más prioridad → vuelve a READY // deprecado al trabajar con una copia no es necesario pushear el elemento a la queue
@@ -346,7 +388,7 @@ void planificar_prioridades() {
             }
         }
     pthread_mutex_unlock(&mutex_plani_desalojo);
-    // log_status_queues();
+    //  log_status_queues();
     }
 }
 
@@ -358,7 +400,7 @@ void asignar_a_worker_libre(worker* worker_libre , query* q_element_exec){
 		// Marcar el worker como ocupado
 			worker_libre->libre = false;
 			worker_libre->query_asignada = q_element_exec->id;
-    
+            worker_libre->desalojar = false;
 		pthread_mutex_unlock(&mutex_workers);
 
     log_info(master_log, "Asignando query-id %d al worker FD=%d", 
@@ -393,7 +435,7 @@ void asignar_a_worker_fifo(query* q_element_exec){
 			// Marcar el worker como ocupado
 			worker_element->libre = false;
 			worker_element->query_asignada = q_element_exec->id;
-
+            
 		}
 
 
@@ -433,13 +475,13 @@ void enviar_query_a_worker(worker* worker_element, query* q_element_exec){
 
         destruir_struct(msg);
 
-		worker* worker_copy = malloc(sizeof(worker));
-		*worker_copy = *worker_element; // copia por valor toda la estructura
-        log_info(master_log,"worker_element FD=%d ", worker_element->fd );
-        log_info(master_log,"worker_copy FD=%d ", worker_copy->fd );
+		// worker* worker_copy = malloc(sizeof(worker));
+		// *worker_copy = *worker_element; // copia por valor toda la estructura
+        // log_info(master_log,"worker_element FD=%d ", worker_element->fd );
+        // log_info(master_log,"worker_copy FD=%d ", worker_copy->fd );
 	
 		pthread_t thread_id_server;
-		pthread_create(&thread_id_server, NULL, hilo_response_worker, worker_copy);
+		pthread_create(&thread_id_server, NULL, hilo_response_worker, worker_element);
 		pthread_detach(thread_id_server);
 
 		
@@ -527,7 +569,7 @@ void update_master_structs(int query_id, int fd_worker){
 }
  */
 
-void* hilo_aging() {
+void* hilo_aging() {  
     while (1) {
         usleep(TIEMPO_AGING * 1000); // o usleep(TIEMPO_AGING * 1000) si es en ms
         aumentar_prioridades();
@@ -578,7 +620,7 @@ void* hilo_response_worker(void* arg){
 			// update structs por desconexion del worker
 				
 			update_by_disconnect_worker(w->query_asignada); // manejamos la situacion con la query asignanda en ese momento.
-			 free(w);
+			//  free(w);
             return NULL;
             break;
 			case MENSAJE:
@@ -591,10 +633,10 @@ void* hilo_response_worker(void* arg){
 				{
 				case END_QUERY:
 					/* Codigo para finalizar QUERY */
-                    log_info(master_log,"EJECUTANDO - update_by_end ");
-                    update_by_end(w->query_asignada , msj_recibido->query_pc);
+                    log_info(master_log,"EJECUTANDO - update_by_end PARA WORKER %d", w->worker_id);
+                    update_by_end(w->query_asignada , msj_recibido->query_pc ,w->worker_id);
                     destruir_struct(msj_recibido);
-					 free(w);
+					//  free(w);
 					return NULL;
 
 
@@ -609,12 +651,19 @@ void* hilo_response_worker(void* arg){
 				case INTERRUPT:
 				// recuperamos el PC, el ID de QUERY , la sacamos de la Q de exec y la movemos a Ready
 				// hacer post a sem ready, marcar worker como libre.
-                    update_by_interrupt(w->query_asignada, msj_recibido->query_pc );
-                    sem_post(&sem_worker_libre_desalojado);
+                    if (w->desalojar == true)
+                    {
+    
+                    update_by_interrupt(w->query_asignada, msj_recibido->query_pc , w->worker_id );
+               
+                    // sem_post(&sem_worker_libre_desalojado);
+                    // sem_post(&sem_worker_libre);
                     destruir_struct(msj_recibido);
-                     free(w);
-                    return NULL;
-
+                    //  free(w);
+                  
+                    return NULL;  
+                }
+                 log_info(master_log,"ME LLEGO UN INTERRUPT FALOPA - OJO ");
 				break;
 
 				
@@ -824,7 +873,7 @@ void update_by_disconnect_worker(int id_query) {
 }
 
 
-void update_by_end(int id_query , int pc_update){
+void update_by_end(int id_query , int pc_update, int worker_id){
     pthread_mutex_lock(&mutex_conexiones);
     pthread_mutex_lock(&mutex_exec);
     query* q_found = NULL;
@@ -842,7 +891,7 @@ void update_by_end(int id_query , int pc_update){
     pthread_mutex_unlock(&mutex_exec);
 
     if (!q_found) {
-        log_warning(master_log, "No se encontró la query con ID=%d en EXEC.", id_query);
+        log_warning(master_log, " update_by_end -> No se encontró la query con ID=%d en EXEC.", id_query);
         return;
     }
 
@@ -857,7 +906,7 @@ void update_by_end(int id_query , int pc_update){
     pthread_mutex_lock(&mutex_workers);
     for (int i = 0; i < list_size(lista_workers); i++) {
         worker* w = list_get(lista_workers, i);
-        if (w->query_asignada == id_query) {
+        if (w->worker_id == worker_id) {
             w->libre = true;
             w->query_asignada = -1;
              log_info(master_log,"## Se terminó la Query <%d> en el Worker <%d>",q_found->id,w->worker_id);
@@ -866,8 +915,10 @@ void update_by_end(int id_query , int pc_update){
                     {
                         sem_post(&sem_worker_libre_desalojado);
                     }else{
+                        w->desalojar = false;
                         sem_post(&sem_worker_libre); // aviso que liberamos worker
                     }
+                    
             break;
         }
     }
@@ -901,56 +952,127 @@ void update_by_end(int id_query , int pc_update){
     // log_status_queues();
 }
 
-void update_by_interrupt (int id_query , int pc_update){
- log_info(master_log,"En update_by_interrupt");
-     pthread_mutex_lock(&mutex_exec);
-    query* q_found = NULL;
-    int size = queue_size(q_exec);
+// void update_by_interrupt (int id_query , int pc_update , int id_worker){
+    
+//  log_info(master_log,"En update_by_interrupt");
+//      pthread_mutex_lock(&mutex_exec);
+//     query* q_found = NULL;
+//     int size = queue_size(q_exec);
 
-    // Sacamos la query ejecutándose
+//     // Sacamos la query ejecutándose
+//     for (int i = 0; i < size; i++) {
+//         query* q = queue_pop(q_exec);
+//         if (q->id == id_query) {
+//             q_found = q;
+//         } else {
+//             queue_push(q_exec, q);
+//         }
+//     }
+   
+   
+//     pthread_mutex_unlock(&mutex_exec);
+//      log_status_queues();
+//     if (!q_found) {
+//         log_warning(master_log, "No se encontró query ID=%d en EXEC para interrupción.", id_query);
+//         return;
+//     }
+    
+//     // Actualizamos su PC y estado
+//     q_found->pc = pc_update;
+//     q_found->estado = STATE_READY;
+
+
+//     // Liberar el worker correspondiente
+//     pthread_mutex_lock(&mutex_workers);
+//     for (int i = 0; i < list_size(lista_workers); i++) {
+//         worker* w = list_get(lista_workers, i);
+//         // if (w->query_asignada == id_query ) {
+//         if (w->worker_id == id_worker ) {
+//             w->libre = true;
+//             w->query_asignada = -1;
+//              if (w->desalojar == true)
+//                     {
+//                         sem_post(&sem_worker_libre_desalojado);
+//                     }else{
+//                         sem_post(&sem_worker_libre); // aviso que liberamos worker
+//                     }
+
+//             log_info(master_log,"## Se desaloja la Query <%d> (<%d>) del Worker <%d> - Motivo: <PRIORIDAD>", q_found->id , q_found->prioridad , w->worker_id);
+//             break;
+//         }
+//     }
+//     pthread_mutex_unlock(&mutex_workers);
+
+//     // Mover la query a READY
+//     pthread_mutex_lock(&mutex_ready);
+//     queue_push(q_ready, q_found);
+//     pthread_mutex_unlock(&mutex_ready);
+
+//     log_info(master_log, "Query ID=%d desalojada, movida a READY (PC=%d).", id_query, pc_update);
+//     // log_status_queues() ;
+
+// }
+
+
+void update_by_interrupt (int id_query , int pc_update , int id_worker){
+    
+    log_info(master_log,"En update_by_interrupt");
+
+    query* q_found = NULL;
+
+    /* === Buscar la query en EXEC SIN modificar la cola === */
+    pthread_mutex_lock(&mutex_exec);
+
+    int size = queue_size(q_exec);
     for (int i = 0; i < size; i++) {
         query* q = queue_pop(q_exec);
+
         if (q->id == id_query) {
             q_found = q;
-        } else {
-            queue_push(q_exec, q);
+            q_found->pc = pc_update;   // SOLO actualizamos PC
         }
+
+        queue_push(q_exec, q); // siempre se vuelve a pushear
     }
 
-    // Actualizamos su PC y estado
-    q_found->pc = pc_update;
-    q_found->estado = STATE_READY;
     pthread_mutex_unlock(&mutex_exec);
 
     if (!q_found) {
-        log_warning(master_log, "No se encontró query ID=%d en EXEC para interrupción.", id_query);
+        log_warning(master_log,
+            "No se encontró query ID=%d en EXEC para interrupción.", id_query);
         return;
     }
 
-
-
-    // Liberar el worker correspondiente
+    /* === Liberar el worker correspondiente === */
     pthread_mutex_lock(&mutex_workers);
+
     for (int i = 0; i < list_size(lista_workers); i++) {
         worker* w = list_get(lista_workers, i);
-        if (w->query_asignada == id_query) {
+
+        if (w->worker_id == id_worker) {
             w->libre = true;
             w->query_asignada = -1;
-            log_info(master_log,"## Se desaloja la Query <%d> (<%d>) del Worker <%d> - Motivo: <PRIORIDAD>", q_found->id , q_found->prioridad , w->worker_id);
+
+            if (w->desalojar) {
+                sem_post(&sem_worker_libre_desalojado);
+                log_info(master_log,"sem_post(&sem_worker_libre_desalojado)");
+            } 
+                else {
+                    // sem_post(&sem_worker_libre);
+                    log_info(master_log, "## INTERRUPT ERROR - WORKER(%d) - DESALOJO(%d)",   w->worker_id  , w->desalojar);
+                }
+
+            log_info(master_log,
+                "## INTERRUPT recibido - Query <%d> PC actualizado a <%d> - Worker <%d> liberado",
+                id_query, pc_update, id_worker);
+
             break;
         }
     }
+
     pthread_mutex_unlock(&mutex_workers);
-
-    // Mover la query a READY
-    pthread_mutex_lock(&mutex_ready);
-    queue_push(q_ready, q_found);
-    pthread_mutex_unlock(&mutex_ready);
-
-    log_info(master_log, "Query ID=%d desalojada, movida a READY (PC=%d).", id_query, pc_update);
-    // log_status_queues() ;
-
 }
+
 
 void update_by_data_read (int id_query , char* data , char*  tag){
 
@@ -1382,6 +1504,7 @@ void desalojar_worker(int fd_worker){
 		enviar_struct(msg,fd_worker);
         destruir_struct(msg);
 
+        log_info(master_log, " desalojar_worker - SE SOLICITO DESALOJO - fd_worker %d.", fd_worker);
 }
 
 

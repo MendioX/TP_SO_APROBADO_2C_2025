@@ -147,6 +147,7 @@ void inicializar_blocks_hash_index()
     blocks_hash_index = config_create(&block_hash_index_path);
 
     log_info(storage_log, "blocks_hash_index inicalizado");
+    free(block_hash_index_path);
 }
 
 void inicializar_bitmap()
@@ -290,7 +291,17 @@ void *atender_peticiones(void *fd_cliente_conectado)
     { // inic while inic
         op_code cod_op = recibir_operacion(fd_cliente);
         log_info(storage_log, "Se recibe una operacion");
-
+        
+        if (cod_op == DESCONEXION)
+        {
+            cant_workers--;
+            log_info(storage_log, "Se perdio conexion con Worker, finalizando Hilo para el fd = %d", fd_cliente);
+            // destruir_struct(msj_recibido);
+            // destruir_struct(msg_response);
+            close(fd_cliente);
+            return NULL;
+        }
+        
          struct MyStructureMessage *msj_recibido = recibir_struct(fd_cliente);
          struct MyStructureMessage *msg_response = crear_mensaje();
 
@@ -300,8 +311,8 @@ void *atender_peticiones(void *fd_cliente_conectado)
         case DESCONEXION:
             cant_workers--;
             log_info(storage_log, "Se perdio conexion con Worker, finalizando Hilo para el fd = %d", fd_cliente);
-            destruir_struct(msj_recibido);
-            destruir_struct(msg_response);
+            // destruir_struct(msj_recibido);
+            // destruir_struct(msg_response);
             return NULL;
         break;
 
@@ -789,7 +800,7 @@ void create(char *file, char *tag)
 void iniciar_config()
 {
 
-    signal(SIGINT, manejar_senal_terminacion);   // Ctrl+C
+     signal(SIGINT, manejar_senal_terminacion);   // Ctrl+C
     signal(SIGTERM, manejar_senal_terminacion);  // kill command
     signal(SIGSEGV, manejar_senal_terminacion);  // Segmentation fault
 
@@ -1208,7 +1219,6 @@ bool enviar_bloque_logico_worker(char *nombre_file, char *tag, int bloque_logico
                             
                             enviar_struct(msg_response, fd_worker);
                             destruir_struct(msg_response);
-
 
     return true;
 }
