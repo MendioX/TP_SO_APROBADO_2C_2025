@@ -66,8 +66,9 @@ int buscar00(){
     int marcoLiberado = -1;
 
 
-    for(int i = 0; i < list_size(MEMORIA->listaPaginasPresentes); i++){
-
+    for(int i = 0; i < MEMORIA->cantMarcos; i++){
+        imprimirBitmapYListaPresentes;
+        imprimirMemoriaEnPantalla;
         pagina* pag = list_get(MEMORIA->listaPaginasPresentes,MEMORIA->clockParaCLOCKM);
 
         if(pag->modificada == false && pag->bitUso == 0){
@@ -84,7 +85,7 @@ int buscar00(){
             bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
             if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
 
-            MEMORIA->clockParaCLOCKM++;
+            // MEMORIA->clockParaCLOCKM++;
             if(MEMORIA->clockParaCLOCKM >= MEMORIA->cantMarcos) MEMORIA->clockParaCLOCKM = 0;
             break;
         }
@@ -102,7 +103,9 @@ int buscar01(){
     int marcoLiberado = -1;
     pagina* pag = NULL;
 
-    for(int i=0; i< list_size(MEMORIA->listaPaginasPresentes); i++){
+    for(int i=0; i< MEMORIA->cantMarcos; i++){
+        imprimirBitmapYListaPresentes;
+        imprimirMemoriaEnPantalla;
         
         pag = list_get(MEMORIA->listaPaginasPresentes, MEMORIA->clockParaCLOCKM);
 
@@ -121,8 +124,8 @@ int buscar01(){
 
             bool funciona = list_remove_element(MEMORIA->listaPaginasPresentes, pag);
             if(!funciona) printf("NO FUNCIONA ARREGLAR LA FUNCION DE CLOCK AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!!!!!!!");
-
-            MEMORIA->clockParaCLOCKM++;
+// 
+            // MEMORIA->clockParaCLOCKM++;
             if(MEMORIA->clockParaCLOCKM >= MEMORIA->cantMarcos) MEMORIA->clockParaCLOCKM = 0;
             break;
         }
@@ -185,7 +188,7 @@ int aplicarAlgoritmoReemplazo(){ //No llega parametro porque ALGORITMO_REEMPLAZO
         //CLOCK-M: Requiere bit de uso y tambien de modificado para las paginas. Ahora si tiene sentido aplicarse sin que se convierta en fifo. EL BIT DE MODIFICADO NO PUEDE CAMBIARSE POR USAR CLOCK-M
         //Cada vez que agregue una pagina por primera vez a memoria inicio el bitU en 1, y cuando hago write y read a esa pag la vuelvo a setear en 1.
 
-        for(int i = 0; i<2 ; i++){ //Como mucho se va a repetir 2 veces, si no devuelve nada esta mal hecho
+        for(int i = 0; i<3 ; i++){ //Como mucho se va a repetir 2 veces, si no devuelve nada esta mal hecho
             marcoLiberado = buscar00();
             if (marcoLiberado >= 0 && marcoLiberado < MEMORIA->cantMarcos) return marcoLiberado;
             marcoLiberado = buscar01();
@@ -331,9 +334,9 @@ void* pageFault (char* file, char* tag, int numeropagina){
 
     if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "LRU")) list_add(MEMORIA->listaPaginasPresentes, pag);
     if(string_equals_ignore_case(ALGORITMO_REEMPLAZO , "CLOCK-M")){
-        if(MEMORIA->clockParaCLOCKM == 0 || list_size(MEMORIA->listaPaginasPresentes) < MEMORIA->cantMarcos){
+        if(MEMORIA->clockParaCLOCKM == 0 || list_size(MEMORIA->listaPaginasPresentes) < MEMORIA->cantMarcos || MEMORIA->clockParaCLOCKM == 1){
             list_add(MEMORIA->listaPaginasPresentes, pag);
-        } else list_add_in_index(MEMORIA->listaPaginasPresentes, MEMORIA->clockParaCLOCKM - 1, pag);
+        } else list_add_in_index(MEMORIA->listaPaginasPresentes, MEMORIA->clockParaCLOCKM-2, pag);
     }
 
     log_info(worker_log, "Query <%d>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%d> - Marco: <%d>", loguearIDQuery, file, tag, numeropagina, marcolibre);

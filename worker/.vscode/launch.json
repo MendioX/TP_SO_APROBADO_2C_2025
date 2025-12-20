@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": ["test_mem_work/worker2","2"],
+      "args": ["test_mem_work/worker1","1"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],

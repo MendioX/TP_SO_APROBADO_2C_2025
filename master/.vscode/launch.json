@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": ["test_error/master_fifo"],
+      "args": ["test_mem_work/master_fifo"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],
