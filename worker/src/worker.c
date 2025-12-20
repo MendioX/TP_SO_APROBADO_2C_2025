@@ -411,6 +411,9 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     
     }
 
+    char* name_aux = strdup (msg->query_name);
+    char* tag_aux = strdup (msg->INFOWorkerStorage.tag);
+
     //Creo el msj para master
     struct MyStructureMessage* msg1 = crear_mensaje(); //Para enviarle a master lo leido
     msg1->request = DATA_READ;
@@ -418,7 +421,10 @@ void ejecutarREAD(struct MyStructureMessage* msg){
     MemoriaLeida[msg->INFOWorkerStorage.tamanio] = '\0';
     free(msg1->text);
     msg1->text = MemoriaLeida;
-    
+    free( msg1->INFOWorkerStorage.tag);
+    msg1->INFOWorkerStorage.tag = tag_aux;
+    free(msg1->query_name);
+    msg1->query_name = name_aux;
     //Enviar los datos al Master
     enviar_struct(msg1, fd_master);
 
@@ -426,6 +432,8 @@ void ejecutarREAD(struct MyStructureMessage* msg){
 
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <READ>", loguearIDQuery);
 
+    // free(tag_aux);
+    // free(name_aux);
     free(msg1->query_name);
     free(msg1->INFOWorkerStorage.tag);
     free(msg1->INFOWorkerStorage.tagdestino);
@@ -716,7 +724,7 @@ void* queryControl(void* arg){
     string_append(&nuevoPath, "/");
     string_append(&nuevoPath, pcString);
     string_append(&nuevoPath, ".ins");*/
-
+   
     int pc = msj_exec->query_pc; // si es primera vez viene en 0 si no viene donde se quedó.
     char* pcString = string_itoa(pc);
     char* nuevoPath = string_duplicate(PATH_SCRIPTS);
@@ -754,7 +762,8 @@ void* queryControl(void* arg){
             ejecutando = false;
             sem_post(&semaforoEspera);
             interrumpido = false;
-
+            free(nuevoPath);
+            free(pcString);
             return NULL;
         } 
         
@@ -803,7 +812,9 @@ void* queryControl(void* arg){
         ejecutando = false;
         sem_post(&semaforoEspera);
         interrumpido = false;
-
+         fclose(f);
+        free(nuevoPath);
+        free(pcString);
         return NULL;
     } 
     
