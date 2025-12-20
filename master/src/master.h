@@ -106,7 +106,7 @@ void update_by_disconnect_query(int id_query);
 
 void update_by_disconnect_worker(int id_query);
 
-void update_by_end(int id_query ,  int pc_update , int worker_id);
+void update_by_end(int id_query ,  int pc_update , int worker_id , char* motivo);
 
 void update_by_interrupt (int id_query , int pc_update ,int id_worker);
 

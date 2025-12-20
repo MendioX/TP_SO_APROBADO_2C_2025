@@ -98,8 +98,8 @@ void ejecutarTAG(struct MyStructureMessage* msg);
 void ejecutarCOMMIT(struct MyStructureMessage* msg);
 void ejecutarFLUSH(struct MyStructureMessage* msg);
 void ejecutarDELETE(struct MyStructureMessage* msg);
-void ejecutarEND(void);
-
+// void ejecutarEND(void);
+void ejecutarEND(char* motivo);
 //Funciones de debug
 void imprimirMemoriaEnPantalla();
 void imprimirBitmapYListaPresentes();

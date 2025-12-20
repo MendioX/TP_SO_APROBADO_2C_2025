@@ -208,7 +208,7 @@ void eliminar_carpeta(char *path)
 void mutex_manager_init(void) {
     mutex_dict = dictionary_create();
     if (pthread_mutex_init(&mutex_dict_lock, NULL) != 0) {
-        log_error(storage_log, "mutex_manager_init: pthread_mutex_init fallo");
+        log_info(storage_log, "mutex_manager_init: pthread_mutex_init fallo");
         // manejar error si querés abortar
     }
     log_info(storage_log, "mutex_manager_init: inicializado");
@@ -266,14 +266,14 @@ static filetag_mutex_t* _get_or_create_mutex_entry(const char* file, const char*
     // crear nueva entry
     filetag_mutex_t* entry = malloc(sizeof(filetag_mutex_t));
     if (!entry) {
-        log_error(storage_log, "get_or_create_mutex: malloc fallo");
+        log_info(storage_log, "get_or_create_mutex: malloc fallo");
         free(key);
         pthread_mutex_unlock(&mutex_dict_lock);
         return NULL;
     }
 
     if (pthread_mutex_init(&entry->mutex, NULL) != 0) {
-        log_error(storage_log, "get_or_create_mutex: pthread_mutex_init fallo");
+        log_info(storage_log, "get_or_create_mutex: pthread_mutex_init fallo");
         free(entry);
         free(key);
         pthread_mutex_unlock(&mutex_dict_lock);
@@ -294,7 +294,7 @@ int lock_file_tag(const char* file, const char* tag) {
     filetag_mutex_t* entry = _get_or_create_mutex_entry(file, tag);
     if (!entry) return -1;
     if (pthread_mutex_lock(&entry->mutex) != 0) {
-        log_error(storage_log, "lock_file_tag: pthread_mutex_lock fallo para %s|%s", file, tag);
+        log_info(storage_log, "lock_file_tag: pthread_mutex_lock fallo para %s|%s", file, tag);
         return -1;
     }
     // opcional: log_info(storage_log, "lock_file_tag: locked %s|%s", file, tag);
@@ -319,7 +319,7 @@ int unlock_file_tag(const char* file, const char* tag) {
     free(key);
 
     if (pthread_mutex_unlock(&entry->mutex) != 0) {
-        log_error(storage_log, "unlock_file_tag: pthread_mutex_unlock fallo para %s|%s", file, tag);
+        log_info(storage_log, "unlock_file_tag: pthread_mutex_unlock fallo para %s|%s", file, tag);
         return -1;
     }
     // opcional: log_info(storage_log, "unlock_file_tag: unlocked %s|%s", file, tag);
@@ -405,7 +405,7 @@ int tamanio_tag(char* file, char* tag)
     t_config* cfg = config_create(path_meta);
 
     if (cfg == NULL) {
-        log_error(storage_log, "tamanio_tag: No se pudo abrir metadata %s:%s", file, tag);
+        log_info(storage_log, "tamanio_tag: No se pudo abrir metadata %s:%s", file, tag);
         free(path_meta);
         return -1;
     }
@@ -414,7 +414,7 @@ int tamanio_tag(char* file, char* tag)
     char** bloques = config_get_array_value(cfg, "BLOCKS");
 
     if (bloques == NULL) {
-        log_error(storage_log, "tamanio_tag: Metadata sin campo BLOCKS en %s:%s", file, tag);
+        log_info(storage_log, "tamanio_tag: Metadata sin campo BLOCKS en %s:%s", file, tag);
         config_destroy(cfg);
         free(path_meta);
         return -1;

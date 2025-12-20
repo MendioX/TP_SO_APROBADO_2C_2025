@@ -293,7 +293,7 @@ void* pageFault (char* file, char* tag, int numeropagina){
     if(recibido->response == ERROR){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
+        ejecutarEND(recibido->text);
         return;
     }
 

@@ -117,7 +117,7 @@ void * hilo_query(){
 			{
 				
 				close(fd_sv_master);
-				log_info(query_log, "## Query Finalizada - END");
+				log_info(query_log, "## Query Finalizada - %s", msg_recibido->text);
 
 				destruir_struct(msg_recibido);
 				return NULL;

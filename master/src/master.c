@@ -640,7 +640,7 @@ void* hilo_response_worker(void* arg){
 				case END_QUERY:
 					/* Codigo para finalizar QUERY */
                     log_info(master_log,"EJECUTANDO - update_by_end PARA WORKER %d", w->worker_id);
-                    update_by_end(w->query_asignada , msj_recibido->query_pc ,w->worker_id);
+                    update_by_end(w->query_asignada , msj_recibido->query_pc ,w->worker_id ,msj_recibido->text);
                     destruir_struct(msj_recibido);
 					//  free(w);
                       if(TIEMPO_AGING == 0 && strcmp(ALGORITMO_PLANIFICACION, "PRIORIDADES") == 0){
@@ -882,7 +882,7 @@ void update_by_disconnect_worker(int id_query) {
 }
 
 
-void update_by_end(int id_query , int pc_update, int worker_id){
+void update_by_end(int id_query , int pc_update, int worker_id ,char* motivo){
     pthread_mutex_lock(&mutex_conexiones);
     pthread_mutex_lock(&mutex_exec);
     query* q_found = NULL;
@@ -951,7 +951,7 @@ void update_by_end(int id_query , int pc_update, int worker_id){
         msg->request = END_QUERY;
         msg->response = OK;
         free(msg->text);
-        msg->text = strdup("Query finalizada correctamente");
+        msg->text = strdup(motivo);
         free(msg->query_name);
         msg->query_name = strdup(q_found->archivo_query);
         enviar_struct(msg, conn->fd);

@@ -161,7 +161,7 @@ void flushearPagina(pagina* pagina){
     if(recibido->response == ERROR){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
+        ejecutarEND(recibido->text);
         destruir_struct(recibido);
         return;
     }
@@ -196,7 +196,7 @@ void ejecutarCREATE(struct MyStructureMessage* msg){
         if(recibido->response == ERROR){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
-            ejecutarEND();
+            ejecutarEND(recibido->text);
             destruir_struct(recibido);
             return;
         }
@@ -224,7 +224,7 @@ void ejecutarTRUNCATE(struct MyStructureMessage* msg){
         if(recibido->response == ERROR){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
-            ejecutarEND();
+            ejecutarEND(recibido->text);
             destruir_struct(recibido);
             return;
         }
@@ -451,7 +451,7 @@ void ejecutarTAG(struct MyStructureMessage* msg){
     if(recibido->response == ERROR){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
+        ejecutarEND(recibido->text);
         destruir_struct(recibido);
         return;
     }
@@ -516,7 +516,7 @@ void ejecutarCOMMIT(struct MyStructureMessage* msg){
     if(recibido->response == ERROR){
         errorDeQuery = true;
         log_info(worker_log, "%s", recibido->text);
-        ejecutarEND();
+        ejecutarEND(recibido->text);
         destruir_struct(recibido);
         return;
     }
@@ -554,7 +554,7 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
             errorDeQuery = true;
             log_info(worker_log, "%s", recibido->text);
             destruir_struct(recibido);
-            ejecutarEND();
+            ejecutarEND(recibido->text);
             return;
         }
         destruir_struct(recibido);
@@ -595,7 +595,7 @@ void ejecutarDELETE(struct MyStructureMessage* msg){
     log_info(worker_log, "## Query <%d>: - Instrucción realizada: <DELETE>", loguearIDQuery);
 }
 
-void ejecutarEND(){
+void ejecutarEND(char* motivo){
     //Si termina porque la query rompio el programa directamente mando un END QUERY a master y no flusheo nada.
     if(errorDeQuery == true){
         struct MyStructureMessage* msg = crear_mensaje();
@@ -603,6 +603,8 @@ void ejecutarEND(){
         msg->INFOWorkerStorage.direccion = lineaActual; //No sabia donde guardar este dato, cambiarlo como prefiera, sea direccion u otra parte de msg
         desalojado = true;
         msg->request = END_QUERY;
+        free(msg->text);
+        msg->text = strdup(motivo);
         enviar_struct(msg, fd_master);
         destruir_struct(msg);
         return;
@@ -631,6 +633,12 @@ void ejecutarEND(){
         log_info(worker_log, "## Query <%d>: Desalojada por pedido del Master", loguearIDQuery);
     }else{
         msg->request = END_QUERY;
+        free(msg->text);
+        if (motivo != NULL) {
+            msg->text = strdup(motivo);
+        } else {
+            msg->text = strdup("FINALIZA OK");
+        }
     }
     
     enviar_struct(msg, fd_master);
@@ -797,11 +805,12 @@ void* queryControl(void* arg){
             case COMMIT:  {ejecutarCOMMIT(msg);   break;}
             case FLUSH:   {ejecutarFLUSH(msg);    break;}
             case DELETE:  {ejecutarDELETE(msg);   break;}
-            case END:     {ejecutarEND();         break;}
+            case END:     {ejecutarEND(NULL);         break;}
             default:      {break;}
         }
 
-        if(interrumpido == true || errorDeQuery == true) ejecutarEND();
+        if(interrumpido == true ){ejecutarEND(NULL);} 
+        if(errorDeQuery == true){ejecutarEND(msg->text);}
         destruir_struct(msg);
         lineaActual++;
     }
