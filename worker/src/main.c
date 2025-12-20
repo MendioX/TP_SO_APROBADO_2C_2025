@@ -23,7 +23,7 @@ int main(int argc, char* argv[]) {
     identificar_modulo(argc, argv, &aux_id_worker,2);
 
     id_worker = atoi(aux_id_worker);
-    free(aux_id_worker);
+    
 
     char nombre_log[64];
     char nombre_modulo[64];
@@ -32,7 +32,7 @@ int main(int argc, char* argv[]) {
     sprintf(nombre_modulo, "WORKER_%s ", aux_id_worker);
 
     inicializar_log( &worker_log , nombre_log, nombre_modulo);
-
+    free(aux_id_worker);
 
     iniciar_config();
     MEMORIA = malloc(sizeof(memoriaInterna)); //Se libera cuando termina QueryControl

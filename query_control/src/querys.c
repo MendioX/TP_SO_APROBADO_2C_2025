@@ -109,7 +109,7 @@ void * hilo_query(){
 			if (msg_recibido->request == DATA_READ)
 			{
 				
-				log_info(query_log, "## Lectura realizada: File <File:%s>, contenido: <%s>", msg_recibido->INFOWorkerStorage.tag , msg_recibido->text);
+				log_info(query_log, "## Lectura realizada: File <%s:%s>, contenido: <%s>", msg_recibido->INFOWorkerStorage.tag ,msg_recibido->query_name,msg_recibido->text);
 			}
 						
 

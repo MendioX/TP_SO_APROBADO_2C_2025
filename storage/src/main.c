@@ -79,12 +79,12 @@ int main(int argc, char *argv[])
     else
     {
         log_info(storage_log, "FRESH_START = FALSE");
-        iniciar_superbloque();
-        iniciar_fz_existente();
+         iniciar_superbloque();
+        //iniciar_fz_existente();
     }
 
 
-    dump_bitmap();
+   // dump_bitmap();
 
     pthread_t server;
 
@@ -454,13 +454,14 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                             
                                             // pthread_mutex_unlock(&mutex_tabla_hash);
                                             // pthread_mutex_unlock(&mutex_bitmap);
+                                             lock_file_tag( msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.tagdestino);
                                             unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                             break; 
 
                                     }
 
 
-                                        if(existe_file_tag(msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.tagdestino)){
+                                        if(existe_file_tag(msj_recibido->text,msj_recibido->INFOWorkerStorage.tagdestino)){
 
                                             msg_response->modulo_name = STORAGE;
                                             msg_response->response = ERROR;
@@ -470,6 +471,7 @@ void *atender_peticiones(void *fd_cliente_conectado)
                                             
                                                 // pthread_mutex_unlock(&mutex_tabla_hash);
                                                 // pthread_mutex_unlock(&mutex_bitmap);
+                                            unlock_file_tag( msj_recibido->INFOWorkerStorage.contenido,msj_recibido->INFOWorkerStorage.tagdestino);
                                             unlock_file_tag(msj_recibido->query_name,msj_recibido->INFOWorkerStorage.tag);
                                             break; 
 
@@ -1074,8 +1076,8 @@ void update_metadata(char *nombre_file, char *tag, int tamanio, char *estado)
         FILE *f = fopen(path_bloq, "rb");
         if (!f)
         {
-            log_error(storage_log, "No se puede leer: %s", path_bloq);
-            bloques_fisicos[bloq] = -1;
+            // log_error(storage_log, "No se puede leer: %s", path_bloq);
+            bloques_fisicos[bloq] = 0;
             continue;
         }
 
@@ -1091,11 +1093,11 @@ void update_metadata(char *nombre_file, char *tag, int tamanio, char *estado)
         char *entry_val = config_get_string_value(blocks_hash_index, digest);
         if (!entry_val)
         {
-            log_error(storage_log,
-                      "Hash inexistente en blocks_hash_index: %s (bloque lógico %d)",
-                      digest, bloq);
+            // log_error(storage_log,
+            //           "Hash inexistente en blocks_hash_index: %s (bloque lógico %d)",
+            //           digest, bloq);
             free(digest);
-            bloques_fisicos[bloq] = -1;
+            bloques_fisicos[bloq] = 0;
             continue;
         }
 
@@ -1124,7 +1126,7 @@ void update_metadata(char *nombre_file, char *tag, int tamanio, char *estado)
 
     strcat(bloques_str, "]");
 
-    log_info(storage_log, "Nuevo mapping físico: %s", bloques_str);
+    // log_info(storage_log, "Nuevo mapping físico: %s", bloques_str);
 
     // -------------------------------
     // 8) Guardar metadata
@@ -1985,6 +1987,11 @@ void iniciar_superbloque()
     FS_SIZE = config_get_string_value(superbloque, "FS_SIZE");
     BLOCK_SIZE = config_get_string_value(superbloque, "BLOCK_SIZE");
 
+    int fs_size = atoi(FS_SIZE);
+    int block_size = atoi(BLOCK_SIZE);
+    BLOCK_SIZE_INT = block_size;
+    FS_SIZE_INT = fs_size;
+
     log_info(storage_log, "Achivo superbloque iniciado");
     log_info(storage_log, "FS_SIZE:%s, BLOCK_SIZE:%s", FS_SIZE, BLOCK_SIZE);
     free(superbloque_path);
@@ -2103,19 +2110,19 @@ void inicializar_fz_nuevo()
 
     log_info(storage_log, "archivo hash actualizado");
 
-    char *path_arch_log = string_new();
-    string_append(&path_arch_log, PUNTO_MONTAJE);
-    string_append(&path_arch_log, "/files/initial_file/BASE/");
-    string_append(&path_arch_log, "logical_blocks/000000.dat");
+    // char *path_arch_log = string_new();
+    // string_append(&path_arch_log, PUNTO_MONTAJE);
+    // string_append(&path_arch_log, "/files/initial_file/BASE/");
+    // string_append(&path_arch_log, "logical_blocks/000000.dat");
 
-    FILE *arch_log = fopen(path_arch_log, "wb");
+    // FILE *arch_log = fopen(path_arch_log, "wb");
 
-    size_t buffer = fwrite(contenido, 1, block_size, arch_log); // No se si es con * antes o no, hay que probar
-    log_debug(storage_log, "Escribi esto: %s", contenido);
-    log_debug(storage_log, "Cant bytes: %zu", buffer);
-    fclose(arch_log);
+    // size_t buffer = fwrite(contenido, 1, block_size, arch_log); // No se si es con * antes o no, hay que probar
+    // log_debug(storage_log, "Escribi esto: %s", contenido);
+    // log_debug(storage_log, "Cant bytes: %zu", buffer);
+    // fclose(arch_log);
 
-    free(path_arch_log); 
+    // free(path_arch_log); 
     free(block_hash_index_path); 
     free(digest); 
     free(valor); 
@@ -2149,7 +2156,33 @@ void crear_initial_file_tag_bloque_log()
         free(hard_link_path);
 }
 
-void crear_bloque_fisico_0000()
+                // void crear_bloque_fisico_0000()
+                // {
+                //     char *path = string_new();
+                //     string_append(&path, PUNTO_MONTAJE);
+                //     string_append(&path, "/physical_blocks/");
+                //     verificar_dir(path);
+
+                //     char *file_path = string_duplicate(path);
+                //     string_append(&file_path, "block0000.dat");
+
+                //     FILE *archivo_bloque_0000 = fopen(file_path, "wb");
+                //     if (archivo_bloque_0000 == NULL)
+                //     {
+                //         log_info(storage_log, "Error creando archivo: %s", strerror(errno));
+                //     }
+                //     else
+                //     {
+                //         fclose(archivo_bloque_0000);
+                //         log_info(storage_log, "archivo fisico bloque 0000 creado", file_path);
+                //     }
+
+                //     free(path);
+                //     free(file_path);
+
+                // }
+
+  void crear_bloque_fisico_0000(void)
 {
     char *path = string_new();
     string_append(&path, PUNTO_MONTAJE);
@@ -2159,21 +2192,48 @@ void crear_bloque_fisico_0000()
     char *file_path = string_duplicate(path);
     string_append(&file_path, "block0000.dat");
 
-    FILE *archivo_bloque_0000 = fopen(file_path, "wb");
-    if (archivo_bloque_0000 == NULL)
+    FILE *archivo = fopen(file_path, "wb");
+    if (!archivo)
     {
-        log_info(storage_log, "Error creando archivo: %s", strerror(errno));
+        log_error(storage_log,
+                  "Error creando archivo %s: %s",
+                  file_path, strerror(errno));
+        goto cleanup;
+    }
+
+    char *buffer = malloc(BLOCK_SIZE_INT);
+    if (!buffer)
+    {
+        log_error(storage_log,
+                  "No se pudo alocar buffer para block0000");
+        fclose(archivo);
+        goto cleanup;
+    }
+
+    memset(buffer, '0', BLOCK_SIZE_INT);
+
+    size_t escritos = fwrite(buffer, 1, BLOCK_SIZE_INT, archivo);
+    if (escritos != BLOCK_SIZE_INT)
+    {
+        log_error(storage_log,
+                  "Error escribiendo block0000 (%zu/%d bytes)",
+                  escritos, BLOCK_SIZE_INT);
     }
     else
     {
-        fclose(archivo_bloque_0000);
-        log_info(storage_log, "archivo fisico bloque 0000 creado", file_path);
+        log_info(storage_log,
+                 "Bloque fisico block0000.dat creado con %d caracteres '0'",
+                 BLOCK_SIZE_INT);
     }
 
+    free(buffer);
+    fclose(archivo);
+
+cleanup:
     free(path);
     free(file_path);
-
 }
+
 
 void crear_initial_file_tag_carp_log_blocks()
 {

@@ -380,6 +380,8 @@ void planificar_prioridades() {
                        
 
             } else {
+
+              
                 // 🚫 No tiene más prioridad → vuelve a READY // deprecado al trabajar con una copia no es necesario pushear el elemento a la queue
                     // pthread_mutex_lock(&mutex_ready);
                     // queue_push(q_ready, q_ready_elem);
@@ -620,7 +622,11 @@ void* hilo_response_worker(void* arg){
 			// update structs por desconexion del worker
 				
 			update_by_disconnect_worker(w->query_asignada); // manejamos la situacion con la query asignanda en ese momento.
-			//  free(w);
+			
+              if(TIEMPO_AGING == 0 && strcmp(ALGORITMO_PLANIFICACION, "PRIORIDADES") == 0){
+                    sem_post(&sem_query_ready);
+                }
+            //  free(w);
             return NULL;
             break;
 			case MENSAJE:
@@ -637,13 +643,16 @@ void* hilo_response_worker(void* arg){
                     update_by_end(w->query_asignada , msj_recibido->query_pc ,w->worker_id);
                     destruir_struct(msj_recibido);
 					//  free(w);
+                      if(TIEMPO_AGING == 0 && strcmp(ALGORITMO_PLANIFICACION, "PRIORIDADES") == 0){
+                            sem_post(&sem_query_ready);
+                        }
 					return NULL;
 
 
 				case DATA_READ:
 					/* Codigo para DATA_READ, leer data y reenviarla al query_control correspondiente*/
 
-                    update_by_data_read(w->query_asignada , msj_recibido->text,  msj_recibido->INFOWorkerStorage.tag);
+                    update_by_data_read(w->query_asignada , msj_recibido->text,  msj_recibido->INFOWorkerStorage.tag , msj_recibido->query_name);
                     log_info(master_log,"## Se envía un mensaje de lectura de la Query <%d> en el Worker <%d> al Query Control",w->query_asignada,w->worker_id);
 
 				break;
@@ -1074,7 +1083,7 @@ void update_by_interrupt (int id_query , int pc_update , int id_worker){
 }
 
 
-void update_by_data_read (int id_query , char* data , char*  tag){
+void update_by_data_read (int id_query , char* data , char*  tag, char* file){
 
     char * key = string_itoa(id_query);
     pthread_mutex_lock(&mutex_conexiones);
@@ -1097,7 +1106,7 @@ void update_by_data_read (int id_query , char* data , char*  tag){
     free(msg->text);
     msg->text = strdup(data);
     free( msg->query_name);
-    msg->query_name = strdup("DATA_RESPONSE");
+    msg->query_name = strdup(file);
 
     enviar_struct(msg, conn->fd);
     destruir_struct(msg);

@@ -459,6 +459,7 @@ void ejecutarTAG(struct MyStructureMessage* msg){
 
     //===================================================================================================================================
     // Busco en memoria los que son origen -> CREO los destino con create -> trunco los destino con truncate (Mismo tamaño para q tengan = cant paginas (Pero no las lleno con nada))
+    pagina* pag = obtenerPagina(msg->query_name,msg->INFOWorkerStorage.tag, 0);
     file_en_memoria* ArchivoAClonar = buscarFileTagEnMemoria(msg->query_name, msg->INFOWorkerStorage.tag);
     int cantEntradasAAgregar = list_size(ArchivoAClonar->paginas);
     file_en_memoria* archivoClon;
